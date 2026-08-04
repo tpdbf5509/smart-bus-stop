@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AlertsRouteImport } from './routes/alerts'
 import { Route as BusRouteImport } from './routes/bus'
 import { Route as CardRouteImport } from './routes/card'
+import { Route as MyRouteImport } from './routes/my'
 import { Route as SearchRouteImport } from './routes/search'
 import { Route as RouteRouteIdRouteImport } from './routes/route.$routeId'
 
@@ -36,6 +37,11 @@ const CardRoute = CardRouteImport.update({
   path: '/card',
   getParentRoute: () => rootRouteImport,
 } as any)
+const MyRoute = MyRouteImport.update({
+  id: '/my',
+  path: '/my',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SearchRoute = SearchRouteImport.update({
   id: '/search',
   path: '/search',
@@ -52,6 +58,7 @@ export interface FileRoutesByFullPath {
   '/alerts': typeof AlertsRoute
   '/bus': typeof BusRoute
   '/card': typeof CardRoute
+  '/my': typeof MyRoute
   '/search': typeof SearchRoute
   '/route/$routeId': typeof RouteRouteIdRoute
 }
@@ -60,6 +67,7 @@ export interface FileRoutesByTo {
   '/alerts': typeof AlertsRoute
   '/bus': typeof BusRoute
   '/card': typeof CardRoute
+  '/my': typeof MyRoute
   '/search': typeof SearchRoute
   '/route/$routeId': typeof RouteRouteIdRoute
 }
@@ -69,20 +77,23 @@ export interface FileRoutesById {
   '/alerts': typeof AlertsRoute
   '/bus': typeof BusRoute
   '/card': typeof CardRoute
+  '/my': typeof MyRoute
   '/search': typeof SearchRoute
   '/route/$routeId': typeof RouteRouteIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/alerts' | '/bus' | '/card' | '/search' | '/route/$routeId'
+  fullPaths:
+    '/' | '/alerts' | '/bus' | '/card' | '/my' | '/search' | '/route/$routeId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/alerts' | '/bus' | '/card' | '/search' | '/route/$routeId'
+  to: '/' | '/alerts' | '/bus' | '/card' | '/my' | '/search' | '/route/$routeId'
   id:
     | '__root__'
     | '/'
     | '/alerts'
     | '/bus'
     | '/card'
+    | '/my'
     | '/search'
     | '/route/$routeId'
   fileRoutesById: FileRoutesById
@@ -92,6 +103,7 @@ export interface RootRouteChildren {
   AlertsRoute: typeof AlertsRoute
   BusRoute: typeof BusRoute
   CardRoute: typeof CardRoute
+  MyRoute: typeof MyRoute
   SearchRoute: typeof SearchRoute
   RouteRouteIdRoute: typeof RouteRouteIdRoute
 }
@@ -126,6 +138,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CardRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/my': {
+      id: '/my'
+      path: '/my'
+      fullPath: '/my'
+      preLoaderRoute: typeof MyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/search': {
       id: '/search'
       path: '/search'
@@ -148,6 +167,7 @@ const rootRouteChildren: RootRouteChildren = {
   AlertsRoute: AlertsRoute,
   BusRoute: BusRoute,
   CardRoute: CardRoute,
+  MyRoute: MyRoute,
   SearchRoute: SearchRoute,
   RouteRouteIdRoute: RouteRouteIdRoute,
 }
