@@ -1,5 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Bell, Bus, CreditCard, Home, User } from "lucide-react";
+import { Bell, BellRing, Bus, CreditCard, Home, MapPin, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useApp } from "@/lib/app-state";
 import type { ReactNode } from "react";
@@ -56,7 +56,7 @@ function AlightBanner() {
       )}
     >
       <div className="mx-auto flex max-w-md items-center gap-3">
-        <span className="animate-live-dot text-lg">🔔</span>
+        <BellRing className="animate-live-dot size-5 shrink-0" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-bold">
             {imminent
@@ -91,7 +91,7 @@ function AlightArrivedModal() {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/60 px-6">
       <div className="animate-slide-up w-full max-w-xs rounded-3xl bg-card p-7 text-center shadow-[var(--shadow-float)]">
-        <div className="text-4xl">🚏</div>
+        <MapPin className="mx-auto size-10 text-brand" />
         <p className="mt-3 text-sm font-medium text-muted-foreground">곧 도착합니다</p>
         <h2 className="mt-1 text-2xl font-extrabold">{s.destination}</h2>
         <p className="mt-1 text-sm text-muted-foreground">하차 준비하세요</p>

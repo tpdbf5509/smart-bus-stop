@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { ChevronRight, MapPin } from "lucide-react";
+import { Bus, ChevronRight, MapPin } from "lucide-react";
 import { useApp } from "@/lib/app-state";
 import { Toggle } from "@/components/kit";
 import { RegionModal } from "@/components/RegionModal";
@@ -29,8 +29,8 @@ function MyPage() {
       <h1 className="text-xl font-extrabold">마이</h1>
 
       <div className="card-surface flex items-center gap-3 p-4">
-        <div className="flex size-12 items-center justify-center rounded-full bg-brand/12 text-lg">
-          🚏
+        <div className="flex size-12 items-center justify-center rounded-full bg-brand/12 text-brand">
+          <Bus className="size-6" />
         </div>
         <div>
           <p className="text-sm font-bold">전주 시민</p>

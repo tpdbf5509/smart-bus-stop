@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { ChevronLeft, Star, Accessibility } from "lucide-react";
+import { ChevronLeft, Star, Accessibility, Bus } from "lucide-react";
 import { useAsync } from "@/hooks/useAsync";
 import { routeApi } from "@/lib/mock/api";
 import { CONGESTION_LABEL } from "@/lib/mock/data";
@@ -161,7 +161,7 @@ function RouteDetailPage() {
 
                       {bus ? (
                         <div className="mt-1 ml-1 flex items-center gap-2 rounded-xl border border-line bg-card px-3 py-2">
-                          <span className="text-base">🚌</span>
+                          <Bus className="size-4 text-brand" />
                           <div>
                             <p className="tabular text-xs font-bold">{bus.plate}</p>
                             <div className="mt-0.5 flex items-center gap-2">
