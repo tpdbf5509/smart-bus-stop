@@ -11,20 +11,19 @@ const apiKey = () => {
 export const JEONJU_CITY_CODE = "4513";
 
 async function tagoFetch<T>(path: string, params: Record<string, string | number | undefined>): Promise<T> {
-  const url = new URL(`${TAGO_BASE}${path}`);
   const key = apiKey();
-  // 공공데이터포털은 "URL 인코딩 인증키"를 제공합니다. 이미 인코딩된 키를
-  // URLSearchParams.set에 넣으면 이중 인코딩되어 403이 발생하므로, %가
-  // 포함된 키는 먼저 디코딩합니다.
-  url.searchParams.set("serviceKey", key.includes("%") ? decodeURIComponent(key) : key);
-  url.searchParams.set("_type", "json");
-  url.searchParams.set("numOfRows", "1000");
-  url.searchParams.set("pageNo", "1");
+  const query = new URLSearchParams();
+  query.set("_type", "json");
+  query.set("numOfRows", "1000");
+  query.set("pageNo", "1");
   for (const [k, v] of Object.entries(params)) {
-    if (v !== undefined) url.searchParams.set(k, String(v));
+    if (v !== undefined) query.set(k, String(v));
   }
+  // 공공데이터포털 serviceKey는 인코딩된 상태 그대로 쿼리스트링에 붙여야
+  // 이중 인코딩 문제를 피할 수 있습니다.
+  const url = `${TAGO_BASE}${path}?serviceKey=${key}&${query.toString()}`;
 
-  const res = await fetch(url.toString(), {
+  const res = await fetch(url, {
     headers: { Accept: "application/json" },
   });
 
