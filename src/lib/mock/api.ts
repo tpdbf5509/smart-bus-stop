@@ -71,26 +71,25 @@ function buildArrival(route: BusRoute, station: Station, nth: number): Arrival {
 export const stationApi = {
   async nearby(): Promise<Station[]> {
     await delay();
-    return [...STATIONS].sort((a, b) => a.distance - b.distance);
+    const stations = await getStations({ data: undefined });
+    return stations.slice(0, 20).map((s) => ({ ...s, distance: 0, routeIds: [] }));
   },
   async nearest(): Promise<Station> {
     await delay(300);
-    return [...STATIONS].sort((a, b) => a.distance - b.distance)[0]!;
+    const stations = await getStations({ data: undefined });
+    if (!stations.length) throw new Error("주변 정류장 정보가 없습니다.");
+    return { ...stations[0]!, distance: 0, routeIds: [] };
   },
   async detail(id: string): Promise<Station> {
     await delay(300);
-    const s = stationById(id);
+    const stations = await getStations({ data: undefined });
+    const s = stations.find((x) => x.id === id);
     if (!s) throw new Error("정류장을 찾을 수 없습니다.");
-    return s;
+    return { ...s, distance: 0, routeIds: [] };
   },
   async arrivals(stationId: string): Promise<Arrival[]> {
     await delay(360);
-    const s = stationById(stationId);
-    if (!s) throw new Error("도착 정보를 불러오지 못했습니다.");
-    return s.routeIds.flatMap((rid) => {
-      const r = routeById(rid)!;
-      return [buildArrival(r, s, 0), buildArrival(r, s, 1)];
-    }).sort((a, b) => a.minutes - b.minutes);
+    return getStationArrivals({ data: { stationId } });
   },
 };
 
