@@ -16,6 +16,7 @@ import { Route as CardRouteImport } from './routes/card'
 import { Route as MyRouteImport } from './routes/my'
 import { Route as SearchRouteImport } from './routes/search'
 import { Route as RouteRouteIdRouteImport } from './routes/route.$routeId'
+import { Route as ApiAdminSyncRouteImport } from './routes/api/admin/sync'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -52,6 +53,11 @@ const RouteRouteIdRoute = RouteRouteIdRouteImport.update({
   path: '/route/$routeId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAdminSyncRoute = ApiAdminSyncRouteImport.update({
+  id: '/api/admin/sync',
+  path: '/api/admin/sync',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -61,6 +67,7 @@ export interface FileRoutesByFullPath {
   '/my': typeof MyRoute
   '/search': typeof SearchRoute
   '/route/$routeId': typeof RouteRouteIdRoute
+  '/api/admin/sync': typeof ApiAdminSyncRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -70,6 +77,7 @@ export interface FileRoutesByTo {
   '/my': typeof MyRoute
   '/search': typeof SearchRoute
   '/route/$routeId': typeof RouteRouteIdRoute
+  '/api/admin/sync': typeof ApiAdminSyncRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -80,13 +88,29 @@ export interface FileRoutesById {
   '/my': typeof MyRoute
   '/search': typeof SearchRoute
   '/route/$routeId': typeof RouteRouteIdRoute
+  '/api/admin/sync': typeof ApiAdminSyncRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/alerts' | '/bus' | '/card' | '/my' | '/search' | '/route/$routeId'
+    | '/'
+    | '/alerts'
+    | '/bus'
+    | '/card'
+    | '/my'
+    | '/search'
+    | '/route/$routeId'
+    | '/api/admin/sync'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/alerts' | '/bus' | '/card' | '/my' | '/search' | '/route/$routeId'
+  to:
+    | '/'
+    | '/alerts'
+    | '/bus'
+    | '/card'
+    | '/my'
+    | '/search'
+    | '/route/$routeId'
+    | '/api/admin/sync'
   id:
     | '__root__'
     | '/'
@@ -96,6 +120,7 @@ export interface FileRouteTypes {
     | '/my'
     | '/search'
     | '/route/$routeId'
+    | '/api/admin/sync'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -106,6 +131,7 @@ export interface RootRouteChildren {
   MyRoute: typeof MyRoute
   SearchRoute: typeof SearchRoute
   RouteRouteIdRoute: typeof RouteRouteIdRoute
+  ApiAdminSyncRoute: typeof ApiAdminSyncRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -159,6 +185,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RouteRouteIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/admin/sync': {
+      id: '/api/admin/sync'
+      path: '/api/admin/sync'
+      fullPath: '/api/admin/sync'
+      preLoaderRoute: typeof ApiAdminSyncRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -170,6 +203,7 @@ const rootRouteChildren: RootRouteChildren = {
   MyRoute: MyRoute,
   SearchRoute: SearchRoute,
   RouteRouteIdRoute: RouteRouteIdRoute,
+  ApiAdminSyncRoute: ApiAdminSyncRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
