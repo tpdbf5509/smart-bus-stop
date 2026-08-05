@@ -1,18 +1,23 @@
 import {
   POPULAR,
   REGIONS,
-  ROUTES,
-  STATIONS,
-  routeById,
-  stationById,
   type BusRoute,
   type Congestion,
   type Station,
   type Vehicle,
 } from "./data";
+import {
+  getRouteDetail,
+  getRouteVehicles,
+  getRoutes,
+  getStationArrivals,
+  getStations,
+  searchStations,
+} from "../bus.functions";
 
 /**
- * Mock API layer. Swap only this file when a real backend arrives.
+ * API layer. Station/route/search now call real TAGO server functions;
+ * favorite/card/alert remain mocked until their backend arrives.
  * Namespaces: station / route / favorite / card / alert / search
  */
 
