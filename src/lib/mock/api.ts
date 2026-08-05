@@ -104,36 +104,21 @@ export type RouteDetail = {
 export const routeApi = {
   async list(): Promise<BusRoute[]> {
     await delay();
-    return ROUTES;
+    return getRoutes({ data: undefined });
   },
   async running(): Promise<Array<BusRoute & { running: number; nearest: number }>> {
     await delay();
-    return ROUTES.map((r) => {
-      const rnd = seeded(r.id + tickOffset());
-      return { ...r, running: 1 + Math.floor(rnd() * 4), nearest: 1 + Math.floor(rnd() * 12) };
-    });
+    const routes = await getRoutes({ data: undefined });
+    return routes.map((r) => ({ ...r, running: 0, nearest: 0 }));
   },
   async realtimeDetail(routeId: string, stationName?: string): Promise<RouteDetail> {
     await delay(380);
-    const route = routeById(routeId);
-    if (!route) throw new Error("노선 정보를 불러오지 못했습니다.");
-    const t = tickOffset();
-    const rnd = seeded(routeId);
-    const count = 2 + Math.floor(rnd() * 2);
-    const vehicles: Vehicle[] = Array.from({ length: count }, (_, i) => {
-      const r2 = seeded(routeId + i);
-      const start = Math.floor(r2() * route.stops.length);
-      return {
-        plate: `전북 70자 ${1000 + Math.floor(r2() * 8999)}`,
-        index: (start + t) % route.stops.length,
-        congestion: CONGESTIONS[Math.floor(r2() * 3)]!,
-        lowFloor: r2() > 0.4,
-      };
-    }).sort((a, b) => a.index - b.index);
+    const { route, stopIds } = await getRouteDetail({ data: { routeId } });
+    const vehicles = await getRouteVehicles({ data: { routeId } });
     const myStopIndex = stationName
       ? Math.max(0, route.stops.indexOf(stationName))
       : Math.floor(route.stops.length / 2);
-    return { route, vehicles, runningCount: count, myStopIndex, updatedAt: Date.now() };
+    return { route, vehicles, runningCount: vehicles.length, myStopIndex, updatedAt: Date.now() };
   },
 };
 
