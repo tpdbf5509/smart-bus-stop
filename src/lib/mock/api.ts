@@ -1,18 +1,23 @@
 import {
   POPULAR,
   REGIONS,
-  ROUTES,
-  STATIONS,
-  routeById,
-  stationById,
   type BusRoute,
   type Congestion,
   type Station,
   type Vehicle,
 } from "./data";
+import {
+  getRouteDetail,
+  getRouteVehicles,
+  getRoutes,
+  getStationArrivals,
+  getStations,
+  searchStations,
+} from "../bus.functions";
 
 /**
- * Mock API layer. Swap only this file when a real backend arrives.
+ * API layer. Station/route/search now call real TAGO server functions;
+ * favorite/card/alert remain mocked until their backend arrives.
  * Namespaces: station / route / favorite / card / alert / search
  */
 
@@ -66,26 +71,25 @@ function buildArrival(route: BusRoute, station: Station, nth: number): Arrival {
 export const stationApi = {
   async nearby(): Promise<Station[]> {
     await delay();
-    return [...STATIONS].sort((a, b) => a.distance - b.distance);
+    const stations = await getStations({ data: undefined });
+    return stations.slice(0, 20).map((s) => ({ ...s, distance: 0, routeIds: [] }));
   },
   async nearest(): Promise<Station> {
     await delay(300);
-    return [...STATIONS].sort((a, b) => a.distance - b.distance)[0]!;
+    const stations = await getStations({ data: undefined });
+    if (!stations.length) throw new Error("주변 정류장 정보가 없습니다.");
+    return { ...stations[0]!, distance: 0, routeIds: [] };
   },
   async detail(id: string): Promise<Station> {
     await delay(300);
-    const s = stationById(id);
+    const stations = await getStations({ data: undefined });
+    const s = stations.find((x) => x.id === id);
     if (!s) throw new Error("정류장을 찾을 수 없습니다.");
-    return s;
+    return { ...s, distance: 0, routeIds: [] };
   },
   async arrivals(stationId: string): Promise<Arrival[]> {
     await delay(360);
-    const s = stationById(stationId);
-    if (!s) throw new Error("도착 정보를 불러오지 못했습니다.");
-    return s.routeIds.flatMap((rid) => {
-      const r = routeById(rid)!;
-      return [buildArrival(r, s, 0), buildArrival(r, s, 1)];
-    }).sort((a, b) => a.minutes - b.minutes);
+    return getStationArrivals({ data: { stationId } });
   },
 };
 
@@ -100,36 +104,21 @@ export type RouteDetail = {
 export const routeApi = {
   async list(): Promise<BusRoute[]> {
     await delay();
-    return ROUTES;
+    return getRoutes({ data: undefined });
   },
   async running(): Promise<Array<BusRoute & { running: number; nearest: number }>> {
     await delay();
-    return ROUTES.map((r) => {
-      const rnd = seeded(r.id + tickOffset());
-      return { ...r, running: 1 + Math.floor(rnd() * 4), nearest: 1 + Math.floor(rnd() * 12) };
-    });
+    const routes = await getRoutes({ data: undefined });
+    return routes.map((r) => ({ ...r, running: 0, nearest: 0 }));
   },
   async realtimeDetail(routeId: string, stationName?: string): Promise<RouteDetail> {
     await delay(380);
-    const route = routeById(routeId);
-    if (!route) throw new Error("노선 정보를 불러오지 못했습니다.");
-    const t = tickOffset();
-    const rnd = seeded(routeId);
-    const count = 2 + Math.floor(rnd() * 2);
-    const vehicles: Vehicle[] = Array.from({ length: count }, (_, i) => {
-      const r2 = seeded(routeId + i);
-      const start = Math.floor(r2() * route.stops.length);
-      return {
-        plate: `전북 70자 ${1000 + Math.floor(r2() * 8999)}`,
-        index: (start + t) % route.stops.length,
-        congestion: CONGESTIONS[Math.floor(r2() * 3)]!,
-        lowFloor: r2() > 0.4,
-      };
-    }).sort((a, b) => a.index - b.index);
+    const { route, stopIds } = await getRouteDetail({ data: { routeId } });
+    const vehicles = await getRouteVehicles({ data: { routeId } });
     const myStopIndex = stationName
       ? Math.max(0, route.stops.indexOf(stationName))
       : Math.floor(route.stops.length / 2);
-    return { route, vehicles, runningCount: count, myStopIndex, updatedAt: Date.now() };
+    return { route, vehicles, runningCount: vehicles.length, myStopIndex, updatedAt: Date.now() };
   },
 };
 
@@ -377,24 +366,8 @@ export const searchApi = {
     await delay(260);
     const term = q.trim();
     if (!term) return { stations: [], routes: [] };
-    const stations = STATIONS.filter((s) => s.name.includes(term));
-    const routes = ROUTES.filter(
-      (r) => r.no.includes(term) || r.headsign.includes(term),
-    );
-    if (stations.length === 0 && routes.length === 0) {
-      const candidate = STATIONS.map((s) => ({
-        name: s.name,
-        d: Math.min(
-          ...Array.from({ length: Math.max(1, s.name.length - term.length + 1) }, (_, i) =>
-            levenshtein(term, s.name.slice(i, i + term.length)),
-          ),
-        ),
-      }))
-        .filter((c) => c.d <= 2)
-        .sort((a, b) => a.d - b.d)[0];
-      return { stations: [], routes: [], suggestion: candidate?.name };
-    }
-    return { stations, routes };
+    const stations = await searchStations({ data: { q: term } });
+    return { stations, routes: [] };
   },
 };
 
