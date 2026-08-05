@@ -366,24 +366,8 @@ export const searchApi = {
     await delay(260);
     const term = q.trim();
     if (!term) return { stations: [], routes: [] };
-    const stations = STATIONS.filter((s) => s.name.includes(term));
-    const routes = ROUTES.filter(
-      (r) => r.no.includes(term) || r.headsign.includes(term),
-    );
-    if (stations.length === 0 && routes.length === 0) {
-      const candidate = STATIONS.map((s) => ({
-        name: s.name,
-        d: Math.min(
-          ...Array.from({ length: Math.max(1, s.name.length - term.length + 1) }, (_, i) =>
-            levenshtein(term, s.name.slice(i, i + term.length)),
-          ),
-        ),
-      }))
-        .filter((c) => c.d <= 2)
-        .sort((a, b) => a.d - b.d)[0];
-      return { stations: [], routes: [], suggestion: candidate?.name };
-    }
-    return { stations, routes };
+    const stations = await searchStations({ data: { q: term } });
+    return { stations, routes: [] };
   },
 };
 
