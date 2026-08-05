@@ -14,7 +14,159 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      route_cache_meta: {
+        Row: {
+          created_at: string
+          id: string
+          last_synced_at: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id: string
+          last_synced_at?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          last_synced_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      route_stops: {
+        Row: {
+          created_at: string
+          direction: string | null
+          id: string
+          route_id: string
+          sequence: number
+          station_id: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          direction?: string | null
+          id?: string
+          route_id: string
+          sequence: number
+          station_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          direction?: string | null
+          id?: string
+          route_id?: string
+          sequence?: number
+          station_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "route_stops_route_id_fkey"
+            columns: ["route_id"]
+            isOneToOne: false
+            referencedRelation: "routes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "route_stops_station_id_fkey"
+            columns: ["station_id"]
+            isOneToOne: false
+            referencedRelation: "stations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      routes: {
+        Row: {
+          city_code: string
+          company_name: string | null
+          created_at: string
+          end_term: string | null
+          first: string | null
+          headsign: string
+          id: string
+          interval: string | null
+          last: string | null
+          no: string
+          start_term: string | null
+          type: string
+          updated_at: string
+        }
+        Insert: {
+          city_code: string
+          company_name?: string | null
+          created_at?: string
+          end_term?: string | null
+          first?: string | null
+          headsign: string
+          id: string
+          interval?: string | null
+          last?: string | null
+          no: string
+          start_term?: string | null
+          type: string
+          updated_at?: string
+        }
+        Update: {
+          city_code?: string
+          company_name?: string | null
+          created_at?: string
+          end_term?: string | null
+          first?: string | null
+          headsign?: string
+          id?: string
+          interval?: string | null
+          last?: string | null
+          no?: string
+          start_term?: string | null
+          type?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      stations: {
+        Row: {
+          ars_id: string | null
+          city_code: string
+          created_at: string
+          direction: string | null
+          district: string | null
+          id: string
+          latitude: number | null
+          longitude: number | null
+          name: string
+          updated_at: string
+        }
+        Insert: {
+          ars_id?: string | null
+          city_code: string
+          created_at?: string
+          direction?: string | null
+          district?: string | null
+          id: string
+          latitude?: number | null
+          longitude?: number | null
+          name: string
+          updated_at?: string
+        }
+        Update: {
+          ars_id?: string | null
+          city_code?: string
+          created_at?: string
+          direction?: string | null
+          district?: string | null
+          id?: string
+          latitude?: number | null
+          longitude?: number | null
+          name?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
