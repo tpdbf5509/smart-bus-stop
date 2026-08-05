@@ -1,8 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
-import { z } from "zod";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
-import type { Arrival, BusRoute, Congestion, Station, Vehicle } from "./mock/data";
+import type { BusRoute, Congestion, Station, Vehicle } from "./mock/data";
+import type { Arrival } from "./mock/api";
 import {
   fetchRouteBusLocations,
   fetchStationArrivals,
