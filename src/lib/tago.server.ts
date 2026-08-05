@@ -12,7 +12,11 @@ export const JEONJU_CITY_CODE = "4513";
 
 async function tagoFetch<T>(path: string, params: Record<string, string | number | undefined>): Promise<T> {
   const url = new URL(`${TAGO_BASE}${path}`);
-  url.searchParams.set("serviceKey", apiKey());
+  const key = apiKey();
+  // 공공데이터포털은 "URL 인코딩 인증키"를 제공합니다. 이미 인코딩된 키를
+  // URLSearchParams.set에 넣으면 이중 인코딩되어 403이 발생하므로, %가
+  // 포함된 키는 먼저 디코딩합니다.
+  url.searchParams.set("serviceKey", key.includes("%") ? decodeURIComponent(key) : key);
   url.searchParams.set("_type", "json");
   url.searchParams.set("numOfRows", "1000");
   url.searchParams.set("pageNo", "1");
