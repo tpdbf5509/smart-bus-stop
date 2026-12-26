@@ -767,9 +767,14 @@ kbd {
 .chip select {
   min-height: 36px;
   border: 0;
-  background: var(--bg);
+  background: none;
   color: var(--soft);
   font-size: 14px;
+}
+
+.chip option {
+  background: var(--panel);
+  color: var(--ink);
 }
 
 .chip.off button {

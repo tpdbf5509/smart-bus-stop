@@ -7,7 +7,11 @@ export const currentTheme = (): Theme =>
 
 export function applyTheme(theme: Theme) {
   document.documentElement.dataset.theme = theme;
-  localStorage.setItem(KEY, theme);
+  try {
+    localStorage.setItem(KEY, theme);
+  } catch {
+    // 저장하지 못해도 이번 화면에는 적용됩니다.
+  }
 }
 
 export function restoreTheme() {
