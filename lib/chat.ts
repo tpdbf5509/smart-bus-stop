@@ -18,14 +18,25 @@ export type Edit = { path: string; created: boolean; line: number; lines: string
 /** AI가 실행한 명령이나 웹에서 본 것입니다. asking은 사용자의 답을 기다리는 상태입니다. */
 export type Run = {
   id: string;
-  kind: "command" | "web";
-  /** 명령, 검색어, 링크 가운데 하나입니다. */
+  kind: "command" | "web" | "app";
+  /** 연결한 앱의 이름과 거기서 하는 일입니다. */
+  app?: string;
+  title?: string;
+  /** 명령, 검색어, 링크, 앱에 넘기는 내용 가운데 하나입니다. */
   text: string;
   state: "asking" | "running" | "done" | "failed" | "denied";
   output?: string;
+  /** 계속 허용할 수 없고 하나하나 물어야 하는 일입니다. */
+  each?: boolean;
   /** 이 명령을 묻기 전에 웹에서 글을 읽었는지 나타냅니다. */
   sawWeb?: boolean;
 };
+
+export const BLENDER = "Blender";
+
+/** 인터넷이나 다른 앱에서 온 글을 읽은 일입니다. 그 글에 적힌 지시가 섞였을 수 있습니다. */
+export const fromOutside = (run: Run) =>
+  run.kind === "web" || (run.kind === "app" && run.app !== BLENDER && run.app !== "스킬");
 
 /** 구독 한도 하나입니다. used는 쓴 비율(0~100), resetsAt은 초 단위 시각입니다. */
 export type Limit = { minutes: number; used: number; resetsAt?: number };
@@ -45,6 +56,8 @@ export type ChatRequest = {
   guide?: string;
   /** 웹 검색과 링크 열기를 허락합니다. */
   web?: boolean;
+  /** 켜 둔 앱과 스킬입니다. */
+  apps?: string[];
   /** 이 대화에서 이미 웹의 글을 읽었는지 나타냅니다. */
   sawWeb?: boolean;
 };
@@ -162,6 +175,10 @@ const resultOf = ({ text, files, edits, runs = [] }: Answer) =>
   runs
     .filter((run) => run.kind === "command" && (run.state === "done" || run.state === "failed"))
     .map((run) => `\n\n[실행한 명령${run.state === "failed" ? "(실패)" : ""}: ${run.text}]`)
+    .join("") +
+  runs
+    .filter((run) => run.kind === "app" && run.app !== "스킬" && run.state === "done")
+    .map((run) => `\n\n[${run.app}에서 한 일: ${run.title}]`)
     .join("");
 
 /** 두 AI의 대화를 이름과 함께 한 글로 잇습니다. */
@@ -288,7 +305,7 @@ export function parseChatRequest(
 ): { ok: true; value: ChatRequest } | { ok: false; message: string } {
   const bad = { ok: false as const, message: "요청 형식이 올바르지 않습니다." };
   if (typeof body !== "object" || body === null) return bad;
-  const { provider, model, effort, messages, folder, readOnly, guide, web, sawWeb } =
+  const { provider, model, effort, messages, folder, readOnly, guide, web, sawWeb, apps } =
     body as Record<string, unknown>;
   if (!PROVIDERS.includes(provider as Provider)) return bad;
   if (typeof model !== "string" || !isKnownModel(provider as Provider, model)) {
@@ -302,6 +319,10 @@ export function parseChatRequest(
   if (guide !== undefined && (typeof guide !== "string" || guide.length > MAX_GUIDE_CHARS)) {
     return { ok: false, message: "지침서가 너무 깁니다. 줄여 주세요." };
   }
+  const isApps = (v: unknown): v is string[] | undefined =>
+    v === undefined ||
+    (Array.isArray(v) && v.length <= 60 && v.every((x) => typeof x === "string" && x.length < 200));
+  if (!isApps(apps)) return bad;
   if (!Array.isArray(messages) || messages.length === 0) return bad;
 
   const clean: ChatMessage[] = [];
@@ -332,6 +353,7 @@ export function parseChatRequest(
       guide,
       web,
       sawWeb,
+      apps,
     },
   };
 }

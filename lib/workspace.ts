@@ -35,6 +35,8 @@ export type Workspace = {
   guide: string;
   /** 웹 검색과 링크 열기를 켰는지 나타냅니다. */
   web: boolean;
+  /** 켜 둔 앱과 스킬입니다. blender, account, mcp:번호, skill:이름 가운데 하나입니다. */
+  apps: string[];
   /** 화면에 보일 캐릭터입니다. */
   buddies: Record<Provider, boolean>;
   /** 한 달 예산과 이번 달 추정 요금입니다. 단위는 달러입니다. */
@@ -47,7 +49,10 @@ export type Workspace = {
 };
 
 /** 이 앱에서 한 달 동안 쓴 양입니다. calls는 AI에게 보낸 횟수입니다. */
-export type Usage = { month: string } & Record<"cost" | "calls" | "tokens", Record<Provider, number>>;
+export type Usage = { month: string } & Record<
+  "cost" | "calls" | "tokens",
+  Record<Provider, number>
+>;
 
 const noUsage = (month: string): Usage => ({
   month,
@@ -75,6 +80,7 @@ export function emptyWorkspace(): Workspace {
     efforts: {},
     guide: "",
     web: true,
+    apps: [],
     buddies: { chatgpt: true, claude: true },
     budget: { chatgpt: 10, claude: 10 },
     usage: noUsage(thisMonth()),
@@ -88,12 +94,15 @@ export function restore(saved: Workspace): Workspace {
   return {
     ...saved,
     // 예전 이름인 collaborate는 검토로 옮깁니다.
-    mode: ["compare", "talk", "direct", "check", "code"].includes(saved.mode) ? saved.mode : "check",
+    mode: ["compare", "talk", "direct", "check", "code"].includes(saved.mode)
+      ? saved.mode
+      : "check",
     roles: saved.roles ?? emptyWorkspace().roles,
     limits: saved.limits ?? {},
     efforts: saved.efforts ?? {},
     guide: saved.guide ?? "",
     web: saved.web ?? true,
+    apps: saved.apps ?? [],
     buddies: saved.buddies ?? { chatgpt: true, claude: true },
     models,
     // 예전에 저장한 값에는 횟수와 토큰이 없습니다.

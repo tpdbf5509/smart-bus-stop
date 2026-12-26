@@ -6,7 +6,7 @@ import { SideNav, SideNavHeading, SideNavItem, SideNavSection } from "@astryxdes
 import { Switch } from "@astryxdesign/core/Switch";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { BookText, Box, MessageSquare, Plus, Settings, Trash2 } from "lucide-react";
+import { BookText, Box, MessageSquare, Plug, Plus, Settings, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { PROVIDER_NAME, PROVIDERS, type Provider } from "@/lib/models";
 import { applyTheme, currentTheme, type Theme } from "@/lib/theme";
@@ -23,6 +23,7 @@ export function Sidebar({
   onAddProject,
   onRemoveProject,
   onGuide,
+  onApps,
   onBuddy,
   onSelectChat,
   onRemoveChat,
@@ -36,6 +37,7 @@ export function Sidebar({
   onAddProject: (name: string) => void;
   onRemoveProject: (id: string) => void;
   onGuide: () => void;
+  onApps: () => void;
   onBuddy: (provider: Provider, on: boolean) => void;
   onSelectChat: (id: string) => void;
   onRemoveChat: (id: string) => void;
@@ -111,6 +113,14 @@ export function Sidebar({
               icon={<BookText size={17} aria-hidden />}
               onClick={onGuide}
             />
+            <Button
+              className="guide-button"
+              variant="ghost"
+              size="lg"
+              label="연결"
+              icon={<Plug size={17} aria-hidden />}
+              onClick={onApps}
+            />
             <Menu placement="above" label="설정" icon={<Settings size={17} aria-hidden />}>
               {() => (
                 <div className="settings">
@@ -153,7 +163,9 @@ export function Sidebar({
                           />
                         </div>
                       ))}
-                      <p className="note">캐릭터를 1.5초 동안 누르고 있으면 들어 올릴 수 있습니다.</p>
+                      <p className="note">
+                        캐릭터를 1.5초 동안 누르고 있으면 들어 올릴 수 있습니다.
+                      </p>
                     </>
                   )}
                 </div>

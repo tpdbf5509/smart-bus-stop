@@ -22,6 +22,7 @@ import {
   type Image,
   type Slot,
   type Turn,
+  fromOutside,
 } from "@/lib/chat";
 import type { Decision } from "@/lib/approve";
 import { effortOf, otherProvider, PROVIDER_NAME, providerOf, type Provider } from "@/lib/models";
@@ -37,7 +38,7 @@ async function lastPicture(turns: Turn[]): Promise<Image | undefined> {
   const file = files.findLast((f) => f.mediaType.startsWith("image/"));
   if (!file) return;
   const blob = await (await fetch(`data:${file.mediaType};base64,${file.data}`)).blob();
-  const image = await readAttachment(new File([blob], file.name, { type: file.mediaType }));
+  const [image] = await readAttachment(new File([blob], file.name, { type: file.mediaType }));
   return image.kind === "image" ? { mediaType: image.mediaType, data: image.data } : undefined;
 }
 
@@ -134,14 +135,14 @@ export function useChats(initial: Workspace, access: Access, onUnauthorized: () 
       const messages = historyFor(before, provider, question);
       const { folder } = turn;
       const readOnly = slot === "lead";
-      const { web, guide: common, projects, chats } = latest.current;
+      const { web, apps, guide: common, projects, chats } = latest.current;
       const projectId = chats.find((c) => c.id === chatId)?.projectId ?? latest.current.projectId;
       const guide = [common, projects.find((p) => p.id === projectId)?.guide]
         .filter((part) => part?.trim())
         .join("\n\n");
       const sawWeb = [...before, turn]
         .flatMap((t) => Object.values(t.answers))
-        .some((a) => a.runs?.some((run) => run.kind === "web"));
+        .some((a) => a.runs?.some(fromOutside));
       const body = new Blob([
         JSON.stringify({
           provider,
@@ -153,6 +154,7 @@ export function useChats(initial: Workspace, access: Access, onUnauthorized: () 
           guide,
           web,
           sawWeb,
+          apps,
         }),
       ]);
       if (body.size > MAX_BODY_BYTES) return update({ status: "error", note: TOO_LONG });

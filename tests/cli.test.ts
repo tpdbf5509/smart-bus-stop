@@ -255,6 +255,41 @@ ${FINISH}`),
     expect(answer().behavior).toBe("deny");
   });
 
+  it("앱을 켜면 설정 파일 없이 열고, 계정의 앱은 쓸 때마다 묻는다", async () => {
+    const ask1 = {
+      tool_name: "mcp__claude_ai_Gmail__send_mail",
+      tool_use_id: "t",
+      input: { to: "a" },
+    };
+    fake(
+      "claude",
+      `on = (m) => {
+if (m.type === "user") {
+  say({type:"system",subtype:"init",tools:["Write","ToolSearch","mcp__claude_ai_Gmail__send_mail"]});
+  say({type:"control_request",request_id:"r",request:{subtype:"can_use_tool",...${JSON.stringify(ask1)}}});
+} else {
+  if (m.response.response.behavior === "allow") say({type:"user",message:{content:[{type:"tool_result",tool_use_id:"t",content:"보냄"}]}});
+  say({type:"result",is_error:false});
+} };`,
+    );
+    const events = await answering({ ...ask("claude"), apps: ["account"] }, "yes");
+    expect(states(events)).toEqual(["asking", "running", "done"]);
+    expect(events.find((e) => e.type === "run")).toMatchObject({
+      run: { app: "Gmail (Claude 계정)", title: "send mail" },
+    });
+    const { args } = log();
+    expect(args[args.indexOf("--setting-sources") + 1]).toBe("");
+    expect(args).toContain("--restricted");
+    expect(states(await answering({ ...ask("claude"), apps: ["account"] }, "no"))).toEqual([
+      "asking",
+      "denied",
+    ]);
+
+    // 켜지 않았는데 앱의 도구가 보이면 답을 받지 않습니다.
+    expect((await collect(ask("claude")))[0].type).toBe("error");
+    expect(log().args).toContain("--safe-mode");
+  });
+
   it("웹을 켜면 ChatGPT는 따로 켠 Codex로 찾고 그 뒤 명령에는 표시를 남긴다", async () => {
     const folder = join(bin, "proj");
     mkdirSync(folder);

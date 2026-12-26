@@ -1,5 +1,6 @@
 import { tmpdir } from "node:os";
 import { relative, sep } from "node:path";
+import { useAppTool, type AppTool } from "./apps";
 import type { ChatEvent, Limit, Run } from "./chat";
 import { describeToolError, instructions, openTool, type Job, type Line } from "./cli";
 import { diffLines } from "./folder";
@@ -16,18 +17,25 @@ const COMMON = [
   "-p",
   ...["--input-format", "stream-json"],
   ...["--output-format", "stream-json", "--verbose"],
-  "--strict-mcp-config",
-  "--safe-mode",
   "--disable-slash-commands",
   "--no-session-persistence",
 ];
 
+/** 사용자가 Claude Code에 해 둔 설정, 훅, 플러그인을 모두 끕니다. */
+const CLOSED = ["--strict-mcp-config", "--safe-mode"];
+/** 안전 모드는 앱 연결까지 끄므로, 연결을 쓸 때는 설정 파일을 읽지 않게 해 같은 효과를 냅니다. */
+const OPEN = ["--setting-sources", ""];
+/** 이 앱이 Claude Code 안에서 여는 도구 모음의 이름입니다. */
+const APP = "app";
+
 /** 도구 설명도 질문마다 토큰으로 나갑니다. 채팅에는 파일을 만드는 도구 하나만 줍니다. */
-type Allowed = Pick<Job, "coding" | "readOnly" | "web">;
-const toolsFor = ({ coding, readOnly, web }: Allowed) => [
+type Allowed = Pick<Job, "coding" | "readOnly" | "web"> & Partial<Pick<Job, "account" | "tools">>;
+const toolsFor = ({ coding, readOnly, web, account }: Allowed) => [
   ...(coding ? READ : []),
   ...(readOnly ? [] : coding ? [...WRITE, ...SHELL] : ["Write"]),
   ...(web ? WEB : []),
+  // 계정에 연결한 앱이 많아도 필요한 도구의 설명만 찾아 읽게 합니다.
+  ...(account ? ["ToolSearch"] : []),
 ];
 
 /**
@@ -36,11 +44,18 @@ const toolsFor = ({ coding, readOnly, web }: Allowed) => [
  */
 const rules = ({ coding }: Allowed) =>
   JSON.stringify({
-    permissions: { ask: coding ? [...SHELL, ...WEB] : SHELL, allow: coding ? [] : WEB },
+    permissions: {
+      ask: coding ? [...SHELL, ...WEB] : SHELL,
+      allow: [...(coding ? [] : WEB), `mcp__${APP}`],
+    },
   });
 
 const claudeArgs = (job: Job) => [
   ...COMMON,
+  ...(job.account ? OPEN : job.tools.length ? [...OPEN, "--strict-mcp-config"] : CLOSED),
+  ...(job.tools.length
+    ? ["--mcp-config", JSON.stringify({ mcpServers: { [APP]: { type: "sdk", name: APP } } })]
+    : []),
   "--include-partial-messages",
   ...["--thinking-display", "summarized"],
   ...["--model", job.model],
@@ -70,6 +85,44 @@ function runOf(name: string, input: Record<string, string>, id: string): Run | u
   return { id, kind: "web", text: input.url ?? input.query, state: "running" };
 }
 
+/** 이 앱이 준 도구이거나, 켜 두었을 때 Claude 계정에 연결한 앱의 도구입니다. */
+const fromApp = ({ tools = [], account }: Allowed, name: string) =>
+  name.startsWith("mcp__") && (account || tools.some((t) => name === `mcp__${APP}__${t.name}`));
+
+/** 계정에 연결한 앱의 도구입니다. 이름은 "mcp__앱__도구"입니다. */
+function accountRun(name: string, input: Line, id: string): Run | undefined {
+  const [, app, ...tool] = name.split("__");
+  if (!name.startsWith("mcp__") || app === APP) return undefined;
+  return {
+    id,
+    kind: "app",
+    app: `${app.replace(/^claude_ai_/, "").replaceAll("_", " ")} (Claude 계정)`,
+    title: tool.join(" ").replaceAll("_", " "),
+    text: JSON.stringify(input, null, 2),
+    state: "running",
+  };
+}
+
+/** 도구 목록을 묻는 Claude Code에 답합니다. */
+function describeTools(message: Line, tools: AppTool[]) {
+  if (message.method === "initialize") {
+    return {
+      protocolVersion: message.params.protocolVersion,
+      capabilities: { tools: {} },
+      serverInfo: { name: APP, version: "1" },
+    };
+  }
+  if (message.method !== "tools/list") return {};
+  return {
+    tools: tools.map(({ name, description, inputSchema }) => ({
+      name,
+      description,
+      inputSchema,
+      _meta: { "anthropic/alwaysLoad": true },
+    })),
+  };
+}
+
 /** Claude Code가 보내는 줄을 차례로 읽는 함수를 만듭니다. */
 export function claudeReader(job: Allowed & Pick<Job, "dir">) {
   const { dir, coding } = job;
@@ -80,7 +133,9 @@ export function claudeReader(job: Allowed & Pick<Job, "dir">) {
 
   const read = (line: Line): ChatEvent[] => {
     if (line.type === "system" && line.subtype === "init") {
-      const extra = (line.tools ?? []).filter((t: string) => !toolsFor(job).includes(t));
+      const extra = (line.tools ?? []).filter(
+        (t: string) => !toolsFor(job).includes(t) && !fromApp(job, t),
+      );
       if (!extra.length) return [];
       return [
         { type: "error", message: "Claude Code의 다른 도구가 꺼지지 않아 답을 받지 않았습니다." },
@@ -119,6 +174,8 @@ export function claudeReader(job: Allowed & Pick<Job, "dir">) {
           runs.set(block.id, run);
           return [activity, { type: "run", run }];
         }
+        if (block.name.startsWith("mcp__")) return [{ type: "activity", text: "앱 확인 중" }];
+        if (block.name === "ToolSearch") return [{ type: "activity", text: "쓸 앱을 찾는 중" }];
         const path = coding
           ? short(file_path)
           : String(file_path ?? "")
@@ -148,7 +205,7 @@ export function claudeReader(job: Allowed & Pick<Job, "dir">) {
                 ...run,
                 state: block.is_error ? "failed" : "done",
                 // 웹 글은 길어서 화면에 남기지 않습니다.
-                output: run.kind === "command" ? text.slice(-MAX_OUTPUT) : undefined,
+                output: run.kind === "web" ? undefined : text.slice(-MAX_OUTPUT),
               },
             },
           ];
@@ -199,10 +256,18 @@ export async function* runClaude(job: Job): AsyncGenerator<ChatEvent> {
   ];
   const { read, runs } = claudeReader(job);
   let send: (line: Line) => void = () => {};
-  const lines = openTool("claude", claudeArgs(job), job.dir, job.signal, (s) => {
-    send = s;
-    s({ type: "user", message: { role: "user", content } });
-  });
+  const lines = openTool(
+    "claude",
+    claudeArgs(job),
+    job.dir,
+    job.signal,
+    (s) => {
+      send = s;
+      s({ type: "user", message: { role: "user", content } });
+    },
+    // 계정의 앱이 다 연결된 뒤에 답을 시작하게 합니다.
+    job.account ? { MCP_CONNECTION_NONBLOCKING: "0" } : {},
+  );
   const gate = webGate(job);
   for (;;) {
     const { value, done } = await lines.next();
@@ -212,9 +277,48 @@ export async function* runClaude(job: Job): AsyncGenerator<ChatEvent> {
     }
     if (value.type === "control_request") {
       const { request_id, request } = value;
+      if (request.subtype === "mcp_message") {
+        const { id, method, params } = request.message;
+        let result: Line = {};
+        if (method === "tools/call") {
+          const { ok, text, images } = yield* useAppTool(
+            job.tools,
+            params.name,
+            params.arguments ?? {},
+            gate,
+            job.signal,
+          );
+          result = {
+            isError: !ok,
+            content: [
+              { type: "text", text },
+              ...(images ?? []).map((i) => ({
+                type: "image",
+                data: i.data,
+                mimeType: i.mediaType,
+              })),
+            ],
+          };
+        } else {
+          result = describeTools(request.message, job.tools);
+        }
+        send({
+          type: "control_response",
+          response: {
+            subtype: "success",
+            request_id,
+            response: { mcp_response: { jsonrpc: "2.0", id: id ?? 0, result } },
+          },
+        });
+        continue;
+      }
       const run =
-        request.subtype === "can_use_tool" &&
-        runOf(request.tool_name, request.input, request.tool_use_id);
+        request.subtype === "can_use_tool"
+          ? (runOf(request.tool_name, request.input, request.tool_use_id) ??
+            (job.account
+              ? accountRun(request.tool_name, request.input, request.tool_use_id)
+              : undefined))
+          : undefined;
       // 명령과 웹 말고 허락을 구하는 일은 폴더 밖이나 .git을 건드리는 일이라 모두 거절합니다.
       const allowed = run ? yield* gate.ask(run) : false;
       if (run) runs.set(run.id, { ...run, state: allowed ? "running" : "denied" });
@@ -245,12 +349,17 @@ export async function* runClaude(job: Job): AsyncGenerator<ChatEvent> {
 
 /** /usage와 같은 값을 받습니다. Claude Code가 아직 실험 기능으로 둔 요청이라 바뀔 수 있습니다. */
 export async function claudeLimits(signal: AbortSignal): Promise<Limit[]> {
-  const lines = openTool("claude", [...COMMON, "--tools", ""], tmpdir(), signal, (send) =>
-    send({
-      type: "control_request",
-      request_id: "limits",
-      request: { subtype: "get_usage", skip_behaviors: true },
-    }),
+  const lines = openTool(
+    "claude",
+    [...COMMON, ...CLOSED, "--tools", ""],
+    tmpdir(),
+    signal,
+    (send) =>
+      send({
+        type: "control_request",
+        request_id: "limits",
+        request: { subtype: "get_usage", skip_behaviors: true },
+      }),
   );
   for await (const line of lines) {
     if (line.type !== "control_response") continue;

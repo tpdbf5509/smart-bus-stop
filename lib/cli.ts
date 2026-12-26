@@ -10,6 +10,7 @@ import {
   type ChatRequest,
   type Limit,
 } from "./chat";
+import { ACCOUNT, appTools, type AppTool } from "./apps";
 import { claudeLimits, runClaude } from "./claude-code";
 import { findTool, isWindows, toolEnv, TOOLS } from "./cli-path.mjs";
 import { codexLimits, runCodex } from "./codex";
@@ -37,6 +38,10 @@ export type Job = {
   guide?: string;
   web: boolean;
   sawWeb: boolean;
+  /** 앱과 스킬의 도구입니다. */
+  tools: AppTool[];
+  /** Claude 계정에 연결해 둔 앱도 씁니다. */
+  account: boolean;
   signal: AbortSignal;
 };
 
@@ -54,8 +59,11 @@ export function transcript(messages: ChatMessage[]): string {
 }
 
 // 채팅의 임시 폴더 주소는 매번 달라서 넣지 않습니다. 넣으면 AI가 저장해 둔 앞부분을 다시 쓰지 못합니다.
-export const instructions = ({ dir, coding, readOnly, web, guide }: Job) =>
-  withGuide(baseGuide({ dir: coding ? dir : undefined, readOnly, web }), guide);
+export const instructions = ({ dir, coding, readOnly, web, guide, tools, account }: Job) =>
+  withGuide(
+    baseGuide({ dir: coding ? dir : undefined, readOnly, web, apps: account || !!tools.length }),
+    guide,
+  );
 
 /** 도구가 낸 오류를 바로 조치할 수 있는 문장으로 바꿉니다. */
 export function describeToolError(provider: Provider, detail: string): string {
@@ -103,12 +111,13 @@ export async function* openTool(
   cwd: string,
   signal: AbortSignal,
   start: (send: (line: Line) => void) => void,
+  env: Record<string, string> = {},
 ): AsyncGenerator<Line, string> {
   const command = findTool(provider);
   if (!command || signal.aborted) return "";
   const child = spawn(command[0], [...command.slice(1), ...args], {
     cwd,
-    env: toolEnv(),
+    env: { ...toolEnv(), ...env },
     stdio: ["pipe", "pipe", "pipe"],
     windowsHide: true,
   });
@@ -164,6 +173,7 @@ export async function* streamFromTool(
     readOnly = false,
     web = false,
     sawWeb = false,
+    apps = [],
   } = req;
   if (!findTool(provider)) {
     const { name, install } = TOOLS[provider];
@@ -176,6 +186,14 @@ export async function* streamFromTool(
   const wrong = folder && (await checkFolder(folder));
   if (wrong) {
     yield { type: "error", message: wrong };
+    return;
+  }
+
+  let tools: AppTool[];
+  try {
+    tools = await appTools(apps, { folder, readOnly });
+  } catch (error) {
+    yield { type: "error", message: (error as Error).message };
     return;
   }
 
@@ -205,6 +223,8 @@ export async function* streamFromTool(
         .join("\n\n"),
       web,
       sawWeb,
+      tools,
+      account: provider === "claude" && !readOnly && apps.includes(ACCOUNT),
       signal,
     };
     for await (const event of provider === "claude" ? runClaude(job) : runCodex(job)) {

@@ -88,7 +88,7 @@ export function Composer({
   async function attach(list: File[]) {
     setError(undefined);
     const results = await Promise.allSettled(list.map(readAttachment));
-    const added = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+    const added = results.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
     const failed = results.find((r) => r.status === "rejected");
     if (failed) setError((failed.reason as Error).message);
     if (files.length + added.length > MAX_ATTACHMENTS) {

@@ -37,6 +37,10 @@ export function lineOf(answer: Answer): string {
   }
   if (runs.some((run) => run.state === "failed")) return "끝났는데 실패한 게 있어요";
   const worked =
-    edits?.length || files?.length || runs.some((r) => r.kind === "command" && r.state === "done");
+    edits?.length ||
+    files?.length ||
+    runs.some(
+      (r) => (r.kind === "command" || (r.kind === "app" && r.app !== "스킬")) && r.state === "done",
+    );
   return worked && !note ? "성공이에요!" : "다 했어요!";
 }

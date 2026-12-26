@@ -20,6 +20,7 @@ import {
 import { AnswerCard } from "./AnswerCard";
 import { Composer } from "./Composer";
 import { FolderDialog } from "./FolderDialog";
+import { AppsDialog } from "./AppsDialog";
 import { Buddies } from "./Buddies";
 import { GuideDialog } from "./GuideDialog";
 import { Jobs, Usage } from "./Status";
@@ -88,6 +89,7 @@ export function Chat({
   } = useChats(initial, access, onUnauthorized);
   const [searching, setSearching] = useState(false);
   const [sidebar, setSidebar] = useState(false);
+  const [linking, setLinking] = useState(false);
   const [guiding, setGuiding] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const lastTurn = useRef<HTMLElement>(null);
@@ -176,6 +178,10 @@ export function Chat({
           });
         }}
         onBuddy={(p, on) => setWs((w) => ({ ...w, buddies: { ...w.buddies, [p]: on } }))}
+        onApps={() => {
+          setSidebar(false);
+          setLinking(true);
+        }}
         onGuide={() => {
           setSidebar(false);
           setGuiding(true);
@@ -379,6 +385,18 @@ export function Chat({
       </div>
 
       <Buddies ws={ws} />
+
+      {linking && (
+        <AppsDialog
+          apps={ws.apps}
+          folder={usableFolder}
+          password={access.password}
+          onClose={() => setLinking(false)}
+          onChange={(id, on) =>
+            setWs((w) => ({ ...w, apps: [...w.apps.filter((x) => x !== id), ...(on ? [id] : [])] }))
+          }
+        />
+      )}
 
       {guiding && (
         <GuideDialog

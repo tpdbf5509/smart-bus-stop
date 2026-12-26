@@ -3,6 +3,7 @@ node_modules
 out
 ready
 all-ai.zip
+public/pdf
 next-env.d.ts
 *.tsbuildinfo
 *.log

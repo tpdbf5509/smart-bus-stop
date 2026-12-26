@@ -1,3 +1,4 @@
+import { useAppTool, type AppResult } from "./apps";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -129,9 +130,11 @@ export async function* runCodex(job: Job, helper?: keyof typeof HELPER): AsyncGe
     ...(coding && !readOnly ? ["edit_file", "run_command"] : []),
     ...(job.web ? ["search_web"] : []),
   ];
-  const tools = [...FOLDER_TOOLS, IMAGE_TOOL, WEB_TOOL, RUN_TOOL].filter((t) =>
-    allowed.includes(t.name),
-  );
+  const appTools = helper ? [] : job.tools;
+  const tools = [
+    ...[...FOLDER_TOOLS, IMAGE_TOOL, WEB_TOOL, RUN_TOOL].filter((t) => allowed.includes(t.name)),
+    ...appTools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })),
+  ];
   let send: (line: Line) => void = () => {};
   const lines = openTool("chatgpt", argsFor(helper === "web"), dir, signal, (s) => {
     send = s;
@@ -161,6 +164,7 @@ export async function* runCodex(job: Job, helper?: keyof typeof HELPER): AsyncGe
         yield { type: "activity", text: doing(p.tool, args) };
         let output: string;
         let success = true;
+        let images: AppResult["images"];
         try {
           if (!tools.some((t) => t.name === p.tool)) throw new Error("없는 도구입니다.");
           if (p.tool === "make_image") {
@@ -199,6 +203,11 @@ export async function* runCodex(job: Job, helper?: keyof typeof HELPER): AsyncGe
               if (e.type === "run" || e.type === "limits") yield e;
             }
             if (coding) yield { type: "run", run: { ...run, state: "done" } };
+          } else if (appTools.some((t) => t.name === p.tool)) {
+            const result = yield* useAppTool(appTools, p.tool, args, gate, signal);
+            output = result.text;
+            success = result.ok;
+            images = result.images;
           } else if (p.tool === "run_command") {
             const run: Run = {
               id: randomUUID(),
@@ -220,7 +229,14 @@ export async function* runCodex(job: Job, helper?: keyof typeof HELPER): AsyncGe
           output = (e as Error).message;
           success = false;
         }
-        send({ id, result: { contentItems: [{ type: "inputText", text: output }], success } });
+        const contentItems = [
+          { type: "inputText", text: output },
+          ...(images ?? []).map((i) => ({
+            type: "inputImage",
+            imageUrl: `data:${i.mediaType};base64,${i.data}`,
+          })),
+        ];
+        send({ id, result: { contentItems, success } });
         continue;
       }
 

@@ -1,4 +1,12 @@
+import { cpSync } from "node:fs";
 import type { NextConfig } from "next";
+
+// PDF를 읽는 부품입니다. 브라우저가 직접 받아 가므로 public에 둡니다.
+for (const name of ["cmaps", "standard_fonts", "wasm", "build/pdf.worker.min.mjs"]) {
+  cpSync(`node_modules/pdfjs-dist/${name}`, `public/pdf/${name.split("/").pop()}`, {
+    recursive: true,
+  });
+}
 
 const config: NextConfig = {
   agentRules: false,
