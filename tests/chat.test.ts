@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { historyFor, MAX_TOTAL_CHARS, parseChatRequest, readEvents, type Turn } from "../lib/chat";
+import {
+  historyFor,
+  MAX_TEXT_CHARS,
+  mergePrompt,
+  parseChatRequest,
+  questionOf,
+  readEvents,
+  type ChatMessage,
+  type Turn,
+} from "../lib/chat";
 
 const turn = (prompt: string, gpt: string, claude: string, claudeStatus = "done"): Turn =>
   ({
@@ -11,9 +20,11 @@ const turn = (prompt: string, gpt: string, claude: string, claudeStatus = "done"
     },
   }) as Turn;
 
+const ask = (content: string): ChatMessage => ({ role: "user", content });
+
 describe("historyFor", () => {
   it("각 AI에게 자기 답만 보낸다", () => {
-    expect(historyFor([turn("q1", "g1", "c1")], "claude", "q2")).toEqual([
+    expect(historyFor([turn("q1", "g1", "c1")], "claude", ask("q2"))).toEqual([
       { role: "user", content: "q1" },
       { role: "assistant", content: "c1" },
       { role: "user", content: "q2" },
@@ -22,8 +33,34 @@ describe("historyFor", () => {
 
   it("답을 받지 못한 질문은 뺀다", () => {
     const turns = [turn("q1", "g1", "일부", "error"), turn("q2", "g2", "", "stopped")];
-    expect(historyFor(turns, "claude", "q3")).toEqual([{ role: "user", content: "q3" }]);
-    expect(historyFor(turns, "chatgpt", "q3")).toHaveLength(5);
+    expect(historyFor(turns, "claude", ask("q3"))).toEqual([{ role: "user", content: "q3" }]);
+    expect(historyFor(turns, "chatgpt", ask("q3"))).toHaveLength(5);
+  });
+});
+
+describe("협업과 첨부", () => {
+  it("정리한 답이 있으면 두 AI 모두 그 답을 기억한다", () => {
+    const t = turn("q1", "g1", "c1");
+    t.answers.merged = { status: "done", text: "m1", model: "claude-opus-5-6" };
+    for (const p of ["chatgpt", "claude"] as const) {
+      expect(historyFor([t], p, ask("q2"))[1].content).toBe("m1");
+    }
+  });
+
+  it("답이 하나라도 없으면 정리하지 않는다", () => {
+    expect(mergePrompt(turn("q", "g", "c"))).toContain("<claude>\nc\n</claude>");
+    expect(mergePrompt(turn("q", "g", "", "error"))).toBeNull();
+  });
+
+  it("글 파일은 질문에 붙이고 이미지는 따로 보낸다", () => {
+    const t = turn("q", "", "");
+    t.attachments = [
+      { kind: "text", name: "a.txt", text: "내용" },
+      { kind: "image", name: "b.png", mediaType: "image/jpeg", data: "AAAA" },
+    ];
+    const q = questionOf(t);
+    expect(q.content).toContain("a.txt\n\n내용");
+    expect(q.images).toEqual([{ mediaType: "image/jpeg", data: "AAAA" }]);
   });
 });
 
@@ -42,9 +79,13 @@ describe("parseChatRequest", () => {
     { ...ok, model: "gpt-6.2-sol" },
     { ...ok, messages: [] },
     { ...ok, messages: [null] },
+    {
+      ...ok,
+      messages: [{ ...ok.messages[0], images: [{ mediaType: "image/jpeg", data: "<x>" }] }],
+    },
     { ...ok, messages: [{ role: "system", content: "x" }] },
     { ...ok, messages: [...ok.messages, { role: "assistant", content: "x" }] },
-    { ...ok, messages: [{ role: "user", content: "x".repeat(MAX_TOTAL_CHARS + 1) }] },
+    { ...ok, messages: [{ role: "user", content: "x".repeat(MAX_TEXT_CHARS + 1) }] },
   ])("잘못된 요청을 거절한다 %#", (body) => expect(parseChatRequest(body).ok).toBe(false));
 });
 
