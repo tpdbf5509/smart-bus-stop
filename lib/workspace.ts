@@ -35,6 +35,8 @@ export type Workspace = {
   guide: string;
   /** 웹 검색과 링크 열기를 켰는지 나타냅니다. */
   web: boolean;
+  /** 화면에 보일 캐릭터입니다. */
+  buddies: Record<Provider, boolean>;
   /** 한 달 예산과 이번 달 추정 요금입니다. 단위는 달러입니다. */
   budget: Record<Provider, number>;
   usage: Usage;
@@ -73,6 +75,7 @@ export function emptyWorkspace(): Workspace {
     efforts: {},
     guide: "",
     web: true,
+    buddies: { chatgpt: true, claude: true },
     budget: { chatgpt: 10, claude: 10 },
     usage: noUsage(thisMonth()),
   };
@@ -91,6 +94,7 @@ export function restore(saved: Workspace): Workspace {
     efforts: saved.efforts ?? {},
     guide: saved.guide ?? "",
     web: saved.web ?? true,
+    buddies: saved.buddies ?? { chatgpt: true, claude: true },
     models,
     // 예전에 저장한 값에는 횟수와 토큰이 없습니다.
     usage: { ...noUsage(saved.usage.month), ...saved.usage },

@@ -20,6 +20,7 @@ import {
 import { AnswerCard } from "./AnswerCard";
 import { Composer } from "./Composer";
 import { FolderDialog } from "./FolderDialog";
+import { Buddies } from "./Buddies";
 import { GuideDialog } from "./GuideDialog";
 import { Jobs, Usage } from "./Status";
 import { SearchDialog } from "./SearchDialog";
@@ -174,6 +175,7 @@ export function Chat({
               : { ...w, projects };
           });
         }}
+        onBuddy={(p, on) => setWs((w) => ({ ...w, buddies: { ...w.buddies, [p]: on } }))}
         onGuide={() => {
           setSidebar(false);
           setGuiding(true);
@@ -257,7 +259,7 @@ export function Chat({
           />
         )}
 
-        <main className="turns">
+        <main className="turns" data-buddies={Object.values(ws.buddies).some(Boolean) || undefined}>
           {chat &&
             turns.map((turn, i) => {
               const last = i === turns.length - 1;
@@ -375,6 +377,8 @@ export function Chat({
           pausing={!!chat && pausing.includes(chat.id)}
         />
       </div>
+
+      <Buddies ws={ws} />
 
       {guiding && (
         <GuideDialog

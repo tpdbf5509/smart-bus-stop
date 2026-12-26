@@ -3,9 +3,12 @@
 import { Button } from "@astryxdesign/core/Button";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { SideNav, SideNavHeading, SideNavItem, SideNavSection } from "@astryxdesign/core/SideNav";
+import { Switch } from "@astryxdesign/core/Switch";
+import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { BookText, Box, MessageSquare, Plus, Settings, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { PROVIDER_NAME, PROVIDERS, type Provider } from "@/lib/models";
 import { applyTheme, currentTheme, type Theme } from "@/lib/theme";
 import type { Workspace } from "@/lib/workspace";
 import { Menu } from "./Menu";
@@ -20,6 +23,7 @@ export function Sidebar({
   onAddProject,
   onRemoveProject,
   onGuide,
+  onBuddy,
   onSelectChat,
   onRemoveChat,
   onNewChat,
@@ -32,10 +36,12 @@ export function Sidebar({
   onAddProject: (name: string) => void;
   onRemoveProject: (id: string) => void;
   onGuide: () => void;
+  onBuddy: (provider: Provider, on: boolean) => void;
   onSelectChat: (id: string) => void;
   onRemoveChat: (id: string) => void;
   onNewChat: () => void;
 }) {
+  const [tab, setTab] = useState("screen");
   const [theme, setTheme] = useState(currentTheme);
   const project = ws.projects.find((p) => p.id === ws.projectId);
   const chats = ws.chats
@@ -108,19 +114,48 @@ export function Sidebar({
             <Menu placement="above" label="설정" icon={<Settings size={17} aria-hidden />}>
               {() => (
                 <div className="settings">
-                  <SegmentedControl
-                    label="화면 색"
+                  <TabList
+                    role="tablist"
+                    aria-label="설정"
                     layout="fill"
-                    value={theme}
-                    onChange={(t) => {
-                      applyTheme(t as Theme);
-                      setTheme(t as Theme);
-                    }}
+                    value={tab}
+                    onChange={setTab}
                   >
-                    {(Object.keys(THEMES) as Theme[]).map((t) => (
-                      <SegmentedControlItem key={t} value={t} label={THEMES[t]} />
-                    ))}
-                  </SegmentedControl>
+                    <Tab value="screen" label="화면" />
+                    <Tab value="buddies" label="캐릭터" />
+                  </TabList>
+                  {tab === "screen" ? (
+                    <SegmentedControl
+                      label="화면 색"
+                      layout="fill"
+                      value={theme}
+                      onChange={(t) => {
+                        applyTheme(t as Theme);
+                        setTheme(t as Theme);
+                      }}
+                    >
+                      {(Object.keys(THEMES) as Theme[]).map((t) => (
+                        <SegmentedControlItem key={t} value={t} label={THEMES[t]} />
+                      ))}
+                    </SegmentedControl>
+                  ) : (
+                    <>
+                      {PROVIDERS.map((p) => (
+                        <div key={p} className="buddy-row">
+                          <i style={{ backgroundImage: `url(/buddies/${p}-walk.webp)` }} />
+                          <Switch
+                            label={PROVIDER_NAME[p]}
+                            labelPosition="start"
+                            labelSpacing="spread"
+                            width="100%"
+                            value={ws.buddies[p]}
+                            onChange={(on) => onBuddy(p, on)}
+                          />
+                        </div>
+                      ))}
+                      <p className="note">캐릭터를 3초 동안 누르고 있으면 들어 올릴 수 있습니다.</p>
+                    </>
+                  )}
                 </div>
               )}
             </Menu>

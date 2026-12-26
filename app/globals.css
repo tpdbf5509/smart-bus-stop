@@ -607,7 +607,111 @@ textarea {
 }
 
 .settings {
+  display: grid;
+  gap: 12px;
+  width: 240px;
   padding: 6px;
+}
+
+.buddy-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.buddy-row i {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  background-size: auto 100%;
+}
+
+/* 캐릭터. 창 전체에 깔리지만 캐릭터가 아닌 곳은 누를 수 있습니다. */
+.buddies {
+  position: fixed;
+  z-index: 10;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.buddy {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 128px;
+  height: 128px;
+}
+
+.buddy-art,
+.buddy-art i {
+  position: absolute;
+  inset: 0;
+}
+
+.buddy-art {
+  transform-origin: 50% 5%;
+}
+
+.buddy-art i {
+  background-size: auto 100%;
+  visibility: hidden;
+}
+
+/* 머리카락 옆 빈 곳은 뒤의 글을 누를 수 있게 몸통만 잡습니다. */
+.buddy-grip {
+  position: absolute;
+  inset: 4px 34px;
+  cursor: grab;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.buddy-grip:active {
+  cursor: grabbing;
+}
+
+.buddy-ring {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 56px;
+  height: 56px;
+  fill: none;
+  /* 흰 머리와 주황 머리 위에서 모두 보이도록 어두운 테 안에 밝은 선을 그립니다. */
+  stroke: #161616;
+  stroke-width: 8;
+  visibility: hidden;
+}
+
+/* 12시에서 시작해 시계 방향으로 찹니다. */
+.buddy-ring circle + circle {
+  stroke: #ededed;
+  stroke-width: 4;
+  stroke-dasharray: 1;
+  stroke-dashoffset: var(--left, 1);
+  transform: rotate(-90deg);
+  transform-origin: center;
+}
+
+.bubble {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+}
+
+.bubble span {
+  display: block;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--raised);
+  color: var(--ink);
+  font-size: 14px;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
 }
 
 /* 제목 */
@@ -638,6 +742,11 @@ textarea {
   min-height: 0;
   overflow-y: auto;
   padding: 20px var(--side);
+}
+
+/* 끝까지 내리면 마지막 답이 캐릭터에 가리지 않습니다. */
+.turns[data-buddies] {
+  padding-bottom: 176px;
 }
 
 .turn + .turn {
