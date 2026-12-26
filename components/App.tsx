@@ -60,6 +60,8 @@ export function App() {
     };
     // 열지 못한 대화를 빈 화면으로 덮어쓰지 않도록 이때는 저장하지 않습니다.
     const saved = await loadWorkspace().catch(() => null);
+    // 코드 수정은 구독으로 켰을 때만 됩니다.
+    if (saved?.mode === "code" && !subscription) saved.mode = "talk";
     setState({
       view: "chat",
       password,

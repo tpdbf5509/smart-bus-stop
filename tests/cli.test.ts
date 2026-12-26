@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatEvent, ChatRequest } from "../lib/chat";
-import { describeToolError, readClaude, readCodex, streamFromTool, transcript } from "../lib/cli";
+import { claudeReader } from "../lib/claude-code";
+import { describeToolError, readLimits, streamFromTool, transcript } from "../lib/cli";
 import { findTool, toolEnv, toolStatus } from "../lib/cli-path.mjs";
 import { usesSubscription } from "../lib/providers";
 
@@ -17,20 +18,37 @@ afterEach(() => {
   rmSync(bin, { recursive: true });
 });
 
-/** 진짜 도구 대신 켜질 가짜 도구를 만듭니다. 받은 입력을 log에 적습니다. */
+/** 진짜 도구 대신 켜질 가짜 도구를 만듭니다. body의 on(m)이 받은 줄마다 불립니다. */
 function fake(name: string, body: string) {
   const file = join(bin, name);
   writeFileSync(
     file,
     `#!${process.execPath}
 const fs = require("node:fs");
-const input = process.argv.includes("status") ? "" : fs.readFileSync(0, "utf8");
-fs.writeFileSync(${JSON.stringify(join(bin, "log"))}, JSON.stringify({ args: process.argv.slice(2), input, cwd: process.cwd(), files: fs.readdirSync("."), key: process.env.OPENAI_API_KEY ?? process.env.ANTHROPIC_API_KEY ?? null, pid: process.pid }));
+const input = [];
 const say = (o) => console.log(JSON.stringify(o));
-${body}`,
+let on = () => {};
+${body}
+require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+  input.push(JSON.parse(line));
+  fs.writeFileSync(${JSON.stringify(join(bin, "log"))}, JSON.stringify({ args: process.argv.slice(2), input, cwd: process.cwd(), files: fs.readdirSync("."), key: process.env.OPENAI_API_KEY ?? process.env.ANTHROPIC_API_KEY ?? null, pid: process.pid }));
+  on(input.at(-1));
+});`,
   );
   chmodSync(file, 0o755);
 }
+
+/** Codex의 연결 순서를 흉내 냅니다. turn은 질문을 받은 뒤, reply는 도구 결과를 받은 뒤의 코드입니다. */
+const codex = (turn: string, reply = "") => `
+const n = (method, params) => say({ method, params });
+on = (m) => {
+  if (m.id === 1) say({ id: 1, result: {} });
+  else if (m.method === "thread/start") say({ id: 2, result: { thread: { id: "t" } } });
+  else if (m.method === "account/rateLimits/read") say({ id: 2, result: { rateLimits: { primary: { usedPercent: 30, windowDurationMins: 300, resetsAt: 9 }, secondary: null } } });
+  else if (m.method === "turn/start") { ${turn} }
+  else if (m.result) { ${reply} }
+};`;
+const FINISH = `n("turn/completed", { turn: { status: "completed" } });`;
 const log = () => JSON.parse(readFileSync(join(bin, "log"), "utf8"));
 
 const ask = (provider: ChatRequest["provider"], images = false): ChatRequest => ({
@@ -54,25 +72,36 @@ async function collect(req: ChatRequest, signal = new AbortController().signal) 
 }
 
 describe("도구 실행", () => {
-  it("Claude의 답을 받고, 도구를 끄고, API 키를 넘기지 않는다", async () => {
+  it("Claude의 답과 사고 과정을 받고, 파일 도구만 켜고, API 키를 넘기지 않는다", async () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "sk-secret");
     fake(
       "claude",
-      `say({type:"system",subtype:"init",tools:[]});
-say({type:"stream_event",event:{delta:{type:"text_delta",text:"안녕"}}});
-say({type:"result",is_error:false,result:"안녕",stop_reason:"end_turn"});`,
+      `on = () => {
+say({type:"system",subtype:"init",tools:["Read"]});
+say({type:"stream_event",event:{type:"content_block_delta",delta:{type:"thinking_delta",thinking:"음"}}});
+say({type:"stream_event",event:{type:"content_block_delta",delta:{type:"text_delta",text:"안녕"}}});
+fs.writeFileSync("표.csv", "a,b");
+say({type:"rate_limit_event",rate_limit_info:{unifiedWindows:{five_hour:{utilization:0.25,resetsAt:9}}}});
+say({type:"result",is_error:false,stop_reason:"end_turn",usage:{input_tokens:3,output_tokens:4}}); };`,
     );
     expect(await collect(ask("claude", true))).toEqual([
+      { type: "thinking", text: "음" },
       { type: "delta", text: "안녕" },
-      { type: "done", note: undefined },
+      { type: "limits", limits: [{ minutes: 300, used: 25, resetsAt: 9 }] },
+      {
+        type: "file",
+        file: { name: "표.csv", mediaType: "application/octet-stream", data: "YSxi" },
+      },
+      { type: "done", note: undefined, tokens: 7 },
     ]);
     const { args, input, key, cwd, files } = log();
-    expect(args[args.indexOf("--tools") + 1]).toBe("");
+    expect(args[args.indexOf("--tools") + 1]).not.toContain("Bash");
     expect(args).toContain("--safe-mode");
+    expect(args).toContain("--restricted");
     expect(key).toBeNull();
     expect(files).toEqual([]);
     expect(existsSync(cwd)).toBe(false);
-    const { content } = JSON.parse(input).message;
+    const { content } = input[0].message;
     expect(content.map((c: { type: string }) => c.type)).toEqual(["image", "text"]);
     expect(content[1].text).toContain("첫 답");
   });
@@ -81,26 +110,88 @@ say({type:"result",is_error:false,result:"안녕",stop_reason:"end_turn"});`,
     vi.stubEnv("OPENAI_API_KEY", "sk-secret");
     fake(
       "codex",
-      `say({type:"error",message:"Reconnecting... 2/5"});
-say({type:"item.completed",item:{type:"agent_message",text:"반갑습니다"}});
-say({type:"turn.completed"});`,
+      codex(`n("item/reasoning/summaryTextDelta", { delta: "음" });
+n("item/agentMessage/delta", { delta: "반갑" });
+n("thread/tokenUsage/updated", { tokenUsage: { total: { totalTokens: 12 } } });
+${FINISH}`),
     );
     expect(await collect(ask("chatgpt", true))).toEqual([
-      { type: "delta", text: "반갑습니다\n\n" },
-      { type: "done" },
+      { type: "thinking", text: "음" },
+      { type: "delta", text: "반갑" },
+      { type: "done", tokens: 12 },
     ]);
-    const { args, input, key, cwd, files } = log();
-    expect(args[args.indexOf("--sandbox") + 1]).toBe("read-only");
+    const { args, input, key, cwd } = log();
     expect(args[args.indexOf("shell_tool") - 1]).toBe("--disable");
-    expect(args.at(-1)).toBe("-");
-    expect(files).toEqual(["1.jpg"]);
+    const start = input.find((m: { method: string }) => m.method === "thread/start").params;
+    expect(start).toMatchObject({ sandbox: "read-only", isolatedDynamicTools: true });
+    const [image, text] = input.at(-1).params.input;
+    expect(existsSync(image.path)).toBe(false);
+    expect(text.text).toContain("이어서 질문");
     expect(key).toBeNull();
     expect(existsSync(cwd)).toBe(false);
-    expect(input).toContain("이어서 질문");
+  });
+
+  it("ChatGPT는 고른 폴더 안에서만 코드를 고친다", async () => {
+    const folder = join(bin, "proj");
+    mkdirSync(folder);
+    writeFileSync(join(folder, "a.js"), "one\r\ntwo\r\nthree\r\n");
+    const call = (id: number, tool: string, args: object) =>
+      `say({ id: ${id}, method: "item/tool/call", params: { tool: "${tool}", arguments: ${JSON.stringify(args)} } });`;
+    fake(
+      "codex",
+      codex(
+        call(50, "edit_file", { path: "a.js", old_text: "two\nthree", new_text: "2\nthree" }),
+        `if (m.id === 50) { ${call(51, "write_file", { path: "../b.js", content: "x" })} } else { ${FINISH} }`,
+      ),
+    );
+    const events = await collect({ ...ask("chatgpt"), folder });
+    expect(events).toContainEqual({
+      type: "edit",
+      edit: { path: "a.js", created: false, line: 1, lines: [" one", "-two", "+2", " three"] },
+    });
+    expect(readFileSync(join(folder, "a.js"), "utf8")).toBe("one\r\n2\r\nthree\r\n");
+    expect(existsSync(join(bin, "b.js"))).toBe(false);
+    expect(log().input.at(-1).result.success).toBe(false);
+  });
+
+  it("ChatGPT가 그린 이미지를 파일로 받는다", async () => {
+    fake(
+      "codex",
+      codex(
+        `if (input.find((x) => x.method === "thread/start").params.isolatedDynamicTools) {
+  say({ id: 50, method: "item/tool/call", params: { tool: "make_image", arguments: { prompt: "고양이" } } });
+} else {
+  n("item/completed", { item: { type: "imageGeneration", result: "AAAA" } }); ${FINISH}
+}`,
+        FINISH,
+      ),
+    );
+    expect(await collect(ask("chatgpt"))).toEqual([
+      { type: "activity", text: "이미지 그리는 중" },
+      { type: "file", file: { name: "이미지.png", mediaType: "image/png", data: "AAAA" } },
+      { type: "done", tokens: 0 },
+    ]);
+  });
+
+  it("허락하지 않은 작업을 하려 하면 막는다", async () => {
+    fake("codex", codex(`n("item/started", { item: { type: "commandExecution" } });`));
+    expect((await collect(ask("chatgpt")))[0].type).toBe("error");
+    const read = claudeReader({ dir: "/x", coding: false });
+    expect(read({ type: "system", subtype: "init", tools: ["Bash"] })[0].type).toBe("error");
+  });
+
+  it("남은 한도를 묻는다", async () => {
+    fake("codex", codex(""));
+    expect(await readLimits("chatgpt")).toEqual([{ minutes: 300, used: 30, resetsAt: 9 }]);
+    fake(
+      "claude",
+      `on = () => say({type:"control_response",response:{response:{rate_limits:{five_hour:{utilization:40,resets_at:"1970-01-01T00:00:09Z"},seven_day:null}}}});`,
+    );
+    expect(await readLimits("claude")).toEqual([{ minutes: 300, used: 40, resetsAt: 9 }]);
   });
 
   it("멈추면 도구도 끝난다", async () => {
-    fake("codex", `say({type:"item.completed",item:{type:"agent_message",text:"하나"}}); setInterval(() => {}, 1000);`);
+    fake("codex", codex(`n("item/agentMessage/delta", { delta: "하나" });`));
     const abort = new AbortController();
     const events: ChatEvent[] = [];
     for await (const e of streamFromTool(ask("chatgpt"), abort.signal)) {
@@ -122,9 +213,14 @@ say({type:"turn.completed"});`,
   });
 });
 
-it("답 말고 다른 작업을 하려 하면 막는다", () => {
-  expect(readCodex({ type: "item.started", item: { type: "command_execution" } })?.type).toBe("error");
-  expect(readClaude({ type: "system", subtype: "init", tools: ["Bash"] })?.type).toBe("error");
+it("Claude가 고친 곳을 폴더 안 주소와 줄로 알린다", () => {
+  const read = claudeReader({ dir: "/work", coding: true });
+  const patch = [{ newStart: 7, lines: ["-a", "+b"] }];
+  expect(
+    read({ type: "user", tool_use_result: { filePath: "/work/src/a.js", structuredPatch: patch } }),
+  ).toEqual([
+    { type: "edit", edit: { path: "src/a.js", created: false, line: 7, lines: ["-a", "+b"] } },
+  ]);
 });
 
 it("오류를 조치할 수 있는 문장으로 바꾼다", () => {
@@ -160,9 +256,9 @@ it("막 설치해 PATH에 없는 도구도 찾는다", () => {
 });
 
 it("로그인 상태를 도구에게 묻는다", async () => {
-  fake("codex", `console.error("Logged in using ChatGPT");`);
+  fake("codex", `console.error("Logged in using ChatGPT"); process.exit(0);`);
   expect(await toolStatus("chatgpt")).toBe("ready");
-  fake("codex", `console.error("Logged in using an API key - sk-***");`);
+  fake("codex", `console.error("Logged in using an API key - sk-***"); process.exit(0);`);
   expect(await toolStatus("chatgpt")).toBe("api");
   fake("claude", `say({loggedIn:false,authMethod:"none"}); process.exit(1);`);
   expect(await toolStatus("claude")).toBe("signedOut");

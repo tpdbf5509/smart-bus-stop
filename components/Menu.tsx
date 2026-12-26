@@ -13,6 +13,10 @@ export function Menu({
   className,
   placement = "below",
   arrow,
+  width = 264,
+  name = label,
+  after,
+  onOpen,
 }: {
   label: string;
   icon?: ReactNode;
@@ -21,15 +25,24 @@ export function Menu({
   placement?: "above" | "below";
   /** 버튼 끝에 화살표를 보여 줍니다. */
   arrow?: boolean;
+  width?: number;
+  /** 열린 창의 이름입니다. 없으면 버튼 이름을 씁니다. */
+  name?: string;
+  /** 버튼 이름 뒤에 붙는 값입니다. */
+  after?: ReactNode;
+  onOpen?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <Popover
       isOpen={open}
-      onOpenChange={setOpen}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) onOpen?.();
+      }}
       placement={placement}
-      label={label}
-      width={264}
+      label={name}
+      width={width}
       padding={1}
       className="panel"
       content={children(() => setOpen(false))}
@@ -40,7 +53,7 @@ export function Menu({
         size="lg"
         label={label}
         icon={icon}
-        endContent={arrow && <ChevronDown size={16} aria-hidden />}
+        endContent={after ?? (arrow && <ChevronDown size={16} aria-hidden />)}
       />
     </Popover>
   );

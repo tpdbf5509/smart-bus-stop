@@ -13,6 +13,12 @@ export async function POST(req: Request) {
   if (!parsed.ok) return Response.json({ message: parsed.message }, { status: 400 });
   const { provider } = parsed.value;
 
+  if (parsed.value.folder && !usesSubscription()) {
+    return Response.json(
+      { message: "코드 수정은 내 컴퓨터에서 구독으로 켰을 때만 쓸 수 있습니다." },
+      { status: 400 },
+    );
+  }
   if (!usesSubscription() && !process.env[API_KEY_ENV[provider]]) {
     return Response.json(
       { message: `${PROVIDER_NAME[provider]} API 키가 없습니다. ${API_KEY_ENV[provider]}를 설정해 주세요.` },

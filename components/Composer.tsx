@@ -5,23 +5,34 @@ import { ChatComposer, ChatSendButton } from "@astryxdesign/core/Chat";
 import { Selector } from "@astryxdesign/core/Selector";
 import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import { Token } from "@astryxdesign/core/Token";
-import { Paperclip } from "lucide-react";
+import { FolderOpen, Paperclip } from "lucide-react";
 import { useRef, useState, type KeyboardEvent } from "react";
 import { MAX_ATTACHMENTS, readAttachment } from "@/lib/attach";
 import type { Attachment } from "@/lib/chat";
 import { MODELS, PROVIDER_NAME, PROVIDERS, type Provider } from "@/lib/models";
+import type { Mode } from "@/lib/workspace";
 import { ProviderIcon } from "./ProviderIcon";
 
 export function Composer({
   busy,
-  collaborate,
+  mode,
+  rounds,
+  onRounds,
+  folder,
+  onFolder,
   models,
   onModel,
   onSend,
   onStop,
 }: {
   busy: boolean;
-  collaborate: boolean;
+  mode: Mode;
+  /** 두 AI의 대화에서 한 번에 오갈 말의 수입니다. */
+  rounds: number;
+  onRounds: (rounds: number) => void;
+  /** 코드 수정을 맡길 폴더입니다. */
+  folder?: string;
+  onFolder: () => void;
   models: Record<Provider, string>;
   onModel: (provider: Provider, id: string) => void;
   onSend: (prompt: string, targets: Provider[], attachments: Attachment[]) => void;
@@ -29,16 +40,19 @@ export function Composer({
 }) {
   const [value, setValue] = useState("");
   const [picked, setPicked] = useState<Provider[]>(PROVIDERS);
+  const [coder, setCoder] = useState<Provider>("claude");
   const [files, setFiles] = useState<Attachment[]>([]);
   const [error, setError] = useState<string>();
   const input = useRef<HTMLInputElement>(null);
 
-  // 협업에는 두 모델이 모두 필요합니다.
-  const targets = collaborate ? PROVIDERS : picked;
+  // 대화와 검토에는 두 AI가 모두 필요하고, 코드는 한 AI가 맡습니다.
+  const both = mode === "talk" || mode === "check";
+  const targets = both ? PROVIDERS : mode === "code" ? [coder] : picked;
 
   function submit() {
     const prompt = value.trim();
     if (!prompt || busy) return;
+    if (mode === "code" && !folder) return onFolder();
     onSend(prompt, targets, files);
     setValue("");
     setFiles([]);
@@ -88,9 +102,13 @@ export function Composer({
         <textarea
           aria-label="질문"
           placeholder={
-            collaborate
-              ? "ChatGPT가 쓰고 Claude가 검토합니다"
-              : targets.length === 2
+            mode === "talk"
+              ? "두 AI가 이야기할 주제"
+              : mode === "check"
+                ? "ChatGPT가 초안을 쓰고 Claude가 검토해 최종안을 씁니다"
+                : mode === "code"
+                  ? `${PROVIDER_NAME[coder]}에게 맡길 코드 수정`
+                  : targets.length === 2
                 ? "두 AI에게 함께 묻기"
                 : `${PROVIDER_NAME[targets[0]]}에게 묻기`
           }
@@ -119,18 +137,40 @@ export function Composer({
             icon={<Paperclip size={18} aria-hidden />}
             onClick={() => input.current?.click()}
           />
+          {mode === "code" && (
+            <Button
+              variant="ghost"
+              size="lg"
+              label={folder ? `폴더 ${folder.split(/[\\/]/).pop()}` : "폴더 고르기"}
+              tooltip={folder}
+              icon={<FolderOpen size={18} aria-hidden />}
+              onClick={onFolder}
+            />
+          )}
+          {mode === "talk" && (
+            <Selector
+              label="오가는 말의 수"
+              isLabelHidden
+              size="lg"
+              variant="ghost"
+              placement="above"
+              options={[2, 4, 6].map((n) => ({ value: String(n), label: `${n}번 주고받기` }))}
+              value={String(rounds)}
+              onChange={(n) => onRounds(Number(n))}
+            />
+          )}
           {PROVIDERS.map((p) => {
             const on = targets.includes(p);
             // 적어도 한 AI에는 물어야 합니다.
-            const fixed = collaborate || (on && targets.length === 1);
+            const fixed = both || (on && targets.length === 1);
             return (
               <span key={p} className="chip">
                 <ToggleButton
                   size="lg"
                   label={PROVIDER_NAME[p]}
                   tooltip={
-                    collaborate
-                      ? "협업에는 두 AI가 모두 필요합니다"
+                    both
+                      ? "이 방식에는 두 AI가 모두 필요합니다"
                       : fixed
                         ? "적어도 한 AI에게는 물어야 합니다"
                         : on
@@ -141,7 +181,9 @@ export function Composer({
                   isPressed={on}
                   onPressedChange={() =>
                     !fixed &&
-                    setPicked(PROVIDERS.filter((x) => (x === p ? !on : picked.includes(x))))
+                    (mode === "code"
+                      ? setCoder(p)
+                      : setPicked(PROVIDERS.filter((x) => (x === p ? !on : picked.includes(x)))))
                   }
                 />
                 {on && (

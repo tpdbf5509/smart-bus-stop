@@ -1,18 +1,22 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { readAttachment } from "@/lib/attach";
 import {
-  finalPrompt,
+  CHECK_STEPS,
+  checkPrompt,
   historyFor,
   MAX_BODY_BYTES,
   questionOf,
   readEvents,
   reviewPrompt,
-  STEPS,
+  talkPrompt,
+  talkSteps,
   TOO_LONG,
   writerOf,
   type Answer,
   type Attachment,
+  type Image,
   type Slot,
   type Turn,
 } from "@/lib/chat";
@@ -22,6 +26,16 @@ import { addUsage, newId, saveWorkspace, type Workspace } from "@/lib/workspace"
 const DISCONNECTED = "연결이 끊겨 답을 다 받지 못했습니다.";
 
 export type Access = { password: string; preview: boolean; canSave: boolean };
+
+/** 바로 앞에서 만든 그림을 돌려줍니다. "여기서 색만 바꿔 줘" 같은 부탁에 씁니다. */
+async function lastPicture(before: Turn[]): Promise<Image | undefined> {
+  const files = Object.values(before.at(-1)?.answers ?? {}).flatMap((a) => a.files ?? []);
+  const file = files.findLast((f) => f.mediaType.startsWith("image/"));
+  if (!file) return;
+  const blob = await (await fetch(`data:${file.mediaType};base64,${file.data}`)).blob();
+  const image = await readAttachment(new File([blob], file.name, { type: file.mediaType }));
+  return image.kind === "image" ? { mediaType: image.mediaType, data: image.data } : undefined;
+}
 
 /** 대화 상태와 AI 요청을 맡습니다. 다른 대화로 옮겨도 받던 답은 계속 받습니다. */
 export function useChats(initial: Workspace, access: Access, onUnauthorized: () => void) {
@@ -71,9 +85,14 @@ export function useChats(initial: Workspace, access: Access, onUnauthorized: () 
   ): Promise<Answer> {
     const provider = writerOf(slot);
     const model = ws.models[provider];
-    let answer: Answer = { status: "streaming", text: "", model, note: undefined };
+    const startedAt = Date.now();
+    let answer: Answer = { status: "streaming", text: "", model, startedAt };
     const update = (change: Partial<Answer>) => {
       const next = { ...answer, ...change };
+      if (next.status !== "streaming") {
+        next.activity = undefined;
+        next.seconds = Math.round((Date.now() - startedAt) / 1000);
+      }
       answer = next;
       setAnswers(chatId, turn.id, (now) => ({ ...now, [slot]: next }));
       return next;
@@ -90,8 +109,12 @@ export function useChats(initial: Workspace, access: Access, onUnauthorized: () 
     const abort = new AbortController();
     aborts.current.set(key, abort);
     try {
-      const messages = historyFor(before, provider, questionOf(turn, text));
-      const body = new Blob([JSON.stringify({ provider, model, messages })]);
+      const question = questionOf(turn, text);
+      const picture = await lastPicture(before);
+      if (picture) question.images = [...(question.images ?? []), picture];
+      const messages = historyFor(before, provider, question);
+      const { folder } = turn;
+      const body = new Blob([JSON.stringify({ provider, model, messages, folder })]);
       if (body.size > MAX_BODY_BYTES) return update({ status: "error", note: TOO_LONG });
       const res = await fetch("/api/chat", {
         method: "POST",
@@ -116,11 +139,21 @@ export function useChats(initial: Workspace, access: Access, onUnauthorized: () 
       setWs((w) => addUsage(w, provider, { calls: 1 }));
       for await (const event of readEvents(res.body)) {
         if (event.type === "delta") {
-          update({ text: answer.text + event.text });
+          update({ text: answer.text + event.text, activity: undefined });
+        } else if (event.type === "thinking") {
+          update({ thinking: (answer.thinking ?? "") + event.text, activity: undefined });
+        } else if (event.type === "activity") {
+          update({ activity: event.text });
+        } else if (event.type === "edit") {
+          update({ edits: [...(answer.edits ?? []), event.edit] });
+        } else if (event.type === "file") {
+          update({ files: [...(answer.files ?? []), event.file] });
+        } else if (event.type === "limits") {
+          setWs((w) => ({ ...w, limits: { ...w.limits, [provider]: event.limits } }));
         } else if (event.type === "done") {
           const { cost, tokens } = event;
           setWs((w) => addUsage(w, provider, { cost, tokens }));
-          return update({ status: "done", note: event.note });
+          return update({ status: "done", note: event.note, tokens });
         } else {
           return update({ status: "error", note: event.message });
         }
@@ -135,23 +168,22 @@ export function useChats(initial: Workspace, access: Access, onUnauthorized: () 
     }
   }
 
-  /** 협업을 from 단계부터 차례로 이어 갑니다. 한 단계라도 끝내지 못하면 멈춥니다. */
-  async function collaborate(chatId: string, before: Turn[], turn: Turn, from: Slot = "chatgpt") {
-    const first = STEPS.indexOf(from);
-    let answers: Turn["answers"] = Object.fromEntries(
-      STEPS.slice(0, first).map((slot) => [slot, turn.answers[slot]]),
-    );
+  /** 정해진 단계를 from부터 차례로 밟습니다. 한 단계라도 끝내지 못하면 멈춥니다. */
+  async function runSteps(chatId: string, before: Turn[], turn: Turn, from: Slot) {
+    const steps = turn.steps ?? [];
+    const first = steps.indexOf(from);
+    let answers: Turn["answers"] = {};
+    for (const slot of steps.slice(0, first)) answers = { ...answers, [slot]: turn.answers[slot] };
     const kept = answers;
     setAnswers(chatId, turn.id, () => kept);
-    for (const slot of STEPS.slice(first)) {
+    for (const slot of steps.slice(first)) {
       const now = { ...turn, answers };
       const text =
-        slot === "claude"
-          ? reviewPrompt(now, "chatgpt")
-          : slot === "merged"
-            ? finalPrompt(now)
+        turn.kind === "talk"
+          ? talkPrompt(now, writerOf(slot))
+          : slot === "claude"
+            ? checkPrompt(now)
             : undefined;
-      if (text === null) return;
       const answer = await receive(chatId, before, now, slot, text);
       if (answer.status !== "done") return;
       answers = { ...answers, [slot]: answer };
@@ -169,18 +201,19 @@ export function useChats(initial: Workspace, access: Access, onUnauthorized: () 
   function ask(
     prompt: string,
     targets: Provider[],
-    extra: Pick<Turn, "sent" | "attachments" | "kind"> = {},
+    extra: Omit<Turn, "id" | "prompt" | "answers"> = {},
   ) {
     const current = ws.chats.find((c) => c.id === ws.chatId);
     const chatId = current?.id ?? newId();
     const before = current?.turns ?? [];
-    const together = extra.kind === "collaborate";
     const blank = (p: Provider): Answer => ({ status: "streaming", text: "", model: ws.models[p] });
     const turn: Turn = {
       id: newId(),
       prompt,
       ...extra,
-      answers: Object.fromEntries((together ? [targets[0]] : targets).map((p) => [p, blank(p)])),
+      answers: Object.fromEntries(
+        (extra.steps?.slice(0, 1) ?? targets).map((slot) => [slot, blank(writerOf(slot))]),
+      ),
     };
     const updatedAt = Date.now();
     setWs((w) => ({
@@ -201,8 +234,8 @@ export function useChats(initial: Workspace, access: Access, onUnauthorized: () 
     }));
 
     void (
-      together
-        ? collaborate(chatId, before, turn)
+      turn.steps
+        ? runSteps(chatId, before, turn, turn.steps[0])
         : Promise.all(targets.map((p) => receive(chatId, before, turn, p)))
     ).then(() => finish(chatId));
   }
@@ -212,10 +245,29 @@ export function useChats(initial: Workspace, access: Access, onUnauthorized: () 
     setWs,
     saveFailed,
     send(prompt: string, targets: Provider[], attachments: Attachment[]) {
+      const { mode, rounds } = ws;
+      const folder = ws.projects.find((p) => p.id === ws.projectId)?.folder;
       ask(prompt, targets, {
         ...(attachments.length ? { attachments } : {}),
-        ...(ws.mode === "collaborate" ? { kind: "collaborate" } : {}),
+        ...(mode === "talk" ? { kind: mode, steps: talkSteps(0, rounds) } : {}),
+        ...(mode === "check" ? { kind: mode, steps: CHECK_STEPS } : {}),
+        ...(mode === "code" ? { kind: mode, folder } : {}),
       });
+    },
+    /** 두 AI의 대화를 이어 갑니다. 끝내지 못한 말이 있으면 그 말부터 다시 합니다. */
+    talkMore(chatId: string, turn: Turn) {
+      const before = ws.chats.find((c) => c.id === chatId)!.turns.slice(0, -1);
+      const said = Object.values(turn.answers).filter((a) => a.status === "done").length;
+      const steps = talkSteps(0, said + ws.rounds);
+      setWs((w) => ({
+        ...w,
+        chats: w.chats.map((c) =>
+          c.id === chatId
+            ? { ...c, turns: c.turns.map((t) => (t.id === turn.id ? { ...t, steps } : t)) }
+            : c,
+        ),
+      }));
+      void runSteps(chatId, before, { ...turn, steps }, steps[said]).then(() => finish(chatId));
     },
     /** 한 AI의 답을 다른 AI에게 보내 의견을 묻습니다. */
     forward(turn: Turn, from: Provider) {
@@ -226,23 +278,12 @@ export function useChats(initial: Workspace, access: Access, onUnauthorized: () 
         attachments: turn.attachments,
       });
     },
-    /** 입력창에서 고른 모델로 다시 받습니다. 협업은 그 단계부터 끝까지 다시 합니다. */
-    retry(chatId: string, turnId: string, slot: Slot) {
-      const turns = ws.chats.find((c) => c.id === chatId)?.turns ?? [];
-      const i = turns.findIndex((t) => t.id === turnId);
-      if (i < 0) return;
-      const before = turns.slice(0, i);
-      const turn = turns[i];
-      const again =
-        turn.kind === "collaborate"
-          ? collaborate(chatId, before, turn, slot)
-          : receive(
-              chatId,
-              before,
-              turn,
-              slot,
-              (slot === "merged" && finalPrompt(turn)) || undefined,
-            );
+    /** 입력창에서 고른 모델로 다시 받습니다. 단계가 있으면 그 단계부터 끝까지 다시 합니다. */
+    retry(chatId: string, turn: Turn, slot: Slot) {
+      const before = ws.chats.find((c) => c.id === chatId)!.turns.slice(0, -1);
+      const again = turn.steps
+        ? runSteps(chatId, before, turn, slot)
+        : receive(chatId, before, turn, slot);
       void again.then(() => finish(chatId));
     },
     stop(chatId: string) {

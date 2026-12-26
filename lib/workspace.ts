@@ -1,8 +1,13 @@
-import type { Turn } from "./chat";
+import { writerOf, type Limit, type Slot, type Turn } from "./chat";
 import { isKnownModel, MODELS, PROVIDERS, type Provider } from "./models";
 
-export type Mode = "compare" | "collaborate";
-export type Project = { id: string; name: string };
+export type Mode = "talk" | "compare" | "check" | "code";
+export type Project = {
+  id: string;
+  name: string;
+  /** 코드 수정을 맡길 내 컴퓨터의 폴더입니다. */
+  folder?: string;
+};
 export type Chat = {
   id: string;
   projectId: string;
@@ -24,6 +29,10 @@ export type Workspace = {
   /** 한 달 예산과 이번 달 추정 요금입니다. 단위는 달러입니다. */
   budget: Record<Provider, number>;
   usage: Usage;
+  /** 두 AI의 대화에서 한 번에 오갈 말의 수입니다. */
+  rounds: number;
+  /** 마지막으로 확인한 구독 한도입니다. */
+  limits: Partial<Record<Provider, Limit[]>>;
 };
 
 /** 이 앱에서 한 달 동안 쓴 양입니다. calls는 AI에게 보낸 횟수입니다. */
@@ -48,7 +57,9 @@ export function emptyWorkspace(): Workspace {
     chats: [],
     projectId: project.id,
     chatId: null,
-    mode: "compare",
+    mode: "talk",
+    rounds: 4,
+    limits: {},
     models: { chatgpt: MODELS.chatgpt[0].id, claude: MODELS.claude[0].id },
     budget: { chatgpt: 10, claude: 10 },
     usage: noUsage(thisMonth()),
@@ -61,6 +72,10 @@ export function restore(saved: Workspace): Workspace {
   for (const p of PROVIDERS) if (!isKnownModel(p, models[p])) models[p] = MODELS[p][0].id;
   return {
     ...saved,
+    // 예전 이름인 collaborate는 검토로 옮깁니다.
+    mode: ["talk", "compare", "check", "code"].includes(saved.mode) ? saved.mode : "check",
+    rounds: saved.rounds ?? 4,
+    limits: saved.limits ?? {},
     models,
     // 예전에 저장한 값에는 횟수와 토큰이 없습니다.
     usage: { ...noUsage(saved.usage.month), ...saved.usage },
@@ -102,21 +117,56 @@ export function addUsage(
   };
 }
 
-export type Job = { chat: Chat; state: "응답 중" | "다른 AI 검토 중" | "내 확인 필요" };
+export type Job = {
+  chat: Chat;
+  state: "응답 중" | "두 AI 대화 중" | "다른 AI 검토 중" | "코드 수정 중" | "내 확인 필요";
+};
 
 /** 상단의 작업 목록입니다. */
 export function jobsIn(ws: Workspace): Job[] {
   return ws.chats.flatMap((chat): Job[] => {
-    const running = chat.turns.flatMap((turn) =>
-      Object.entries(turn.answers)
-        .filter(([, a]) => a.status === "streaming")
-        .map(([slot]) => turn.kind === "review" || (turn.kind === "collaborate" && slot === "claude")),
-    );
-    if (running.length > 0) {
-      return [{ chat, state: running.some(Boolean) ? "다른 AI 검토 중" : "응답 중" }];
+    for (const { kind, answers } of chat.turns) {
+      const slot = Object.keys(answers).find((s) => answers[s as Slot]?.status === "streaming");
+      if (!slot) continue;
+      const reviewing = kind === "review" || (kind === "check" && slot === "claude");
+      const state = reviewing
+        ? "다른 AI 검토 중"
+        : kind === "talk"
+          ? "두 AI 대화 중"
+          : kind === "code"
+            ? "코드 수정 중"
+            : "응답 중";
+      return [{ chat, state }];
     }
     return chat.unseen ? [{ chat, state: "내 확인 필요" }] : [];
   });
+}
+
+export const tokensOf = (turns: Turn[]) =>
+  turns.flatMap((t) => Object.values(t.answers)).reduce((n, a) => n + (a.tokens ?? 0), 0);
+
+export type ModelChange = { provider: Provider; from: string; to: string };
+
+/**
+ * 대화 중에 모델이 바뀐 자리를 찾습니다. at의 열쇠는 "질문id:자리"이고,
+ * now는 지금 고른 모델이 이 대화에서 마지막으로 쓴 모델과 다를 때 담깁니다.
+ */
+export function modelChanges(turns: Turn[], models: Record<Provider, string>) {
+  const used: Partial<Record<Provider, string>> = {};
+  const at: Record<string, ModelChange> = {};
+  for (const turn of turns) {
+    for (const [slot, { model: to }] of Object.entries(turn.answers)) {
+      const provider = writerOf(slot as Slot);
+      const from = used[provider];
+      if (from && from !== to) at[`${turn.id}:${slot}`] = { provider, from, to };
+      used[provider] = to;
+    }
+  }
+  const now = PROVIDERS.flatMap((provider): ModelChange[] => {
+    const from = used[provider];
+    return from && from !== models[provider] ? [{ provider, from, to: models[provider] }] : [];
+  });
+  return { at, now };
 }
 
 export function searchChats(ws: Workspace, query: string): { chat: Chat; excerpt: string }[] {

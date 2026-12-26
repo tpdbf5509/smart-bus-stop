@@ -6,6 +6,7 @@ export function sampleWorkspace(): Workspace {
   const project = { id: "sample", name: "Four Lane RPG" };
   return {
     ...base,
+    mode: "compare",
     projects: [project],
     projectId: project.id,
     chatId: "sample-chat",

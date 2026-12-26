@@ -5,20 +5,43 @@ import { Button } from "@astryxdesign/core/Button";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Kbd } from "@astryxdesign/core/Kbd";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
-import { Menu as MenuIcon, Search, UserRound } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { STEPS, type Slot } from "@/lib/chat";
-import { PROVIDERS } from "@/lib/models";
-import { newId, type Mode, type Workspace } from "@/lib/workspace";
+import { Menu as MenuIcon, MessagesSquare, Search, UserRound } from "lucide-react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import type { Slot, Turn } from "@/lib/chat";
+import { modelLabel, PROVIDER_NAME, type Provider } from "@/lib/models";
+import {
+  modelChanges,
+  newId,
+  tokensOf,
+  type Mode,
+  type ModelChange,
+  type Workspace,
+} from "@/lib/workspace";
 import { AnswerCard } from "./AnswerCard";
 import { Composer } from "./Composer";
+import { FolderDialog } from "./FolderDialog";
 import { Jobs, Usage } from "./Status";
 import { SearchDialog } from "./SearchDialog";
 import { Sidebar } from "./Sidebar";
 import { runningIn, useChats, type Access } from "./useChats";
 
-const MODES: Record<Mode, string> = { compare: "비교", collaborate: "협업" };
-const SLOTS: Slot[] = [...PROVIDERS, "merged"];
+const MODES: Record<Mode, string> = { talk: "대화", compare: "비교", check: "검토", code: "코드" };
+const count = new Intl.NumberFormat("ko-KR", { notation: "compact" });
+
+/** 답 위에 붙일 단계 이름입니다. 단계가 없는 질문은 AI 이름만 씁니다. */
+const STEP_TITLES: Partial<Record<NonNullable<Turn["kind"]>, Partial<Record<Slot, string>>>> = {
+  check: { chatgpt: "초안", claude: "검토와 최종안" },
+  collaborate: { chatgpt: "초안", claude: "검토", merged: "최종안" },
+};
+
+function ModelNotice({ provider, from, to }: ModelChange) {
+  return (
+    <p className="model-notice" role="status">
+      {PROVIDER_NAME[provider]} 모델을 바꿨습니다 · {modelLabel(provider, from)} →{" "}
+      {modelLabel(provider, to)}
+    </p>
+  );
+}
 
 export function Chat({
   initial,
@@ -33,18 +56,36 @@ export function Chat({
   notice?: string;
   onUnauthorized: () => void;
 }) {
-  const { ws, setWs, saveFailed, send, forward, retry, stop, removeChat } = useChats(
+  const { ws, setWs, saveFailed, send, talkMore, forward, retry, stop, removeChat } = useChats(
     initial,
     access,
     onUnauthorized,
   );
   const [searching, setSearching] = useState(false);
   const [sidebar, setSidebar] = useState(false);
+  const [choosing, setChoosing] = useState(false);
   const lastTurn = useRef<HTMLElement>(null);
+  const talkEnd = useRef<HTMLDivElement>(null);
+  const wasBusy = useRef(false);
 
   const chat = ws.chats.find((c) => c.id === ws.chatId);
   const turns = chat?.turns ?? [];
   const busy = runningIn(turns) > 0;
+  const tokens = tokensOf(turns);
+  const changes = modelChanges(turns, ws.models);
+  const folder = ws.projects.find((p) => p.id === ws.projectId)?.folder;
+
+  async function readLimits() {
+    if (!subscription) return;
+    const res = await fetch("/api/limits", {
+      headers: { "x-app-password": encodeURIComponent(access.password) },
+    }).catch(() => null);
+    if (!res?.ok) return;
+    const found = (await res.json()) as Workspace["limits"];
+    // 이번에 알아내지 못한 AI는 마지막으로 본 값을 그대로 둡니다.
+    const known = Object.fromEntries(Object.entries(found).filter(([, limits]) => limits.length));
+    setWs((w) => ({ ...w, limits: { ...w.limits, ...known } }));
+  }
 
   useEffect(() => {
     const open = (e: KeyboardEvent) => {
@@ -60,6 +101,16 @@ export function Chat({
   useEffect(() => {
     lastTurn.current?.scrollIntoView({ block: "start" });
   }, [ws.chatId, turns.length]);
+
+  // 두 AI가 이야기하는 동안 끝을 보고 있으면 새 말을 따라 내려갑니다. 위를 읽고 있으면 그대로 둡니다.
+  useEffect(() => {
+    const end = talkEnd.current;
+    const talking = busy || wasBusy.current;
+    wasBusy.current = busy;
+    if (!talking || !end) return;
+    const hidden = end.getBoundingClientRect().bottom - innerHeight;
+    if (hidden < 260) end.scrollIntoView({ block: "nearest" });
+  }, [busy, turns]);
 
   function selectChat(id: string) {
     setSidebar(false);
@@ -131,19 +182,23 @@ export function Chat({
           ) : (
             <h1 className="title">새 대화</h1>
           )}
+          {tokens > 0 && <span className="chat-tokens">토큰 {count.format(tokens)}</span>}
           <SegmentedControl
             label="방식"
             size="lg"
             value={ws.mode}
             onChange={(mode) => setWs((w) => ({ ...w, mode: mode as Mode }))}
           >
-            {(Object.keys(MODES) as Mode[]).map((mode) => (
-              <SegmentedControlItem key={mode} value={mode} label={MODES[mode]} />
-            ))}
+            {(Object.keys(MODES) as Mode[])
+              .filter((mode) => mode !== "code" || subscription)
+              .map((mode) => (
+                <SegmentedControlItem key={mode} value={mode} label={MODES[mode]} />
+              ))}
           </SegmentedControl>
           <Usage
             ws={ws}
             subscription={subscription}
+            onOpen={() => void readLimits()}
             onBudget={(p, dollars) =>
               setWs((w) => ({ ...w, budget: { ...w.budget, [p]: dollars } }))
             }
@@ -175,58 +230,116 @@ export function Chat({
           {chat &&
             turns.map((turn, i) => {
               const last = i === turns.length - 1;
-              const together = turn.kind === "collaborate";
-              const slots: Slot[] = SLOTS.filter((s) => turn.answers[s]);
-              // 비교만 두 열을 쓰고, 나머지는 가운데 한 열로 봅니다.
-              const wide = !together && slots.length > 1;
               const going = last && busy;
+              const titles = turn.kind && STEP_TITLES[turn.kind];
+              const asked = Object.keys(turn.answers) as Slot[];
+              // 검토는 아직 오지 않은 차례도 미리 보여 줍니다.
+              const slots = going && turn.kind === "check" ? turn.steps! : asked;
+              // 비교만 두 열을 쓰고, 나머지는 가운데 한 열로 봅니다.
+              const wide = !turn.kind && slots.length > 1;
+              const talking = turn.kind === "talk";
+              const said = asked.filter((s) => turn.answers[s]?.status === "done").length;
+              const noticeOf = (slot: Slot) => {
+                const change = changes.at[`${turn.id}:${slot}`];
+                return change && <ModelNotice {...change} />;
+              };
               return (
-                <section
-                  key={turn.id}
-                  className={wide ? "turn wide" : "turn"}
-                  ref={last ? lastTurn : undefined}
-                >
-                  <h2 className="prompt">
-                    <UserRound size={18} aria-hidden />
-                    <span>
-                      {turn.prompt}
-                      {turn.attachments?.map((a, j) => (
-                        <small key={j}>{a.name}</small>
+                <Fragment key={turn.id}>
+                  {wide && slots.map((slot) => <Fragment key={slot}>{noticeOf(slot)}</Fragment>)}
+                  <section
+                    className={wide ? "turn wide" : "turn"}
+                    ref={last ? lastTurn : undefined}
+                  >
+                    <h2 className="prompt">
+                      <UserRound size={18} aria-hidden />
+                      <span>
+                        {turn.prompt}
+                        {turn.attachments?.map((a, j) => (
+                          <small key={j}>{a.name}</small>
+                        ))}
+                        {turn.folder && <small>작업 폴더 {turn.folder}</small>}
+                      </span>
+                    </h2>
+                    <div className="cards">
+                      {slots.map((slot, j) => (
+                        <Fragment key={slot}>
+                          {!wide && noticeOf(slot)}
+                          <AnswerCard
+                            slot={slot}
+                            step={titles && j + 1}
+                            title={titles?.[slot]}
+                            answer={turn.answers[slot]}
+                            onRetry={
+                              // 예전 협업은 다시 받을 수 없고, 대화는 마지막 말만 다시 받습니다.
+                              last &&
+                              !busy &&
+                              turn.kind !== "collaborate" &&
+                              (!talking || j === slots.length - 1)
+                                ? () => retry(chat.id, turn, slot)
+                                : undefined
+                            }
+                            onForward={
+                              !busy && (!turn.kind || turn.kind === "review")
+                                ? () => forward(turn, slot as Provider)
+                                : undefined
+                            }
+                          />
+                        </Fragment>
                       ))}
-                    </span>
-                  </h2>
-                  <div className="cards">
-                    {(together && going ? STEPS : slots).map((slot) => (
-                      <AnswerCard
-                        key={slot}
-                        slot={slot}
-                        step={together ? STEPS.indexOf(slot) + 1 : undefined}
-                        answer={turn.answers[slot]}
-                        onRetry={
-                          last && !busy ? () => retry(chat.id, turn.id, slot) : undefined
-                        }
-                        onForward={
-                          !together && slot !== "merged" && !busy
-                            ? () => forward(turn, slot)
-                            : undefined
-                        }
-                      />
-                    ))}
-                  </div>
-                </section>
+                      {talking && last && (
+                        <div className="talk-more" ref={talkEnd}>
+                          {busy ? (
+                            <span className="note">
+                              {turn.steps!.length}번 중 {said + 1}번째 말을 하고 있습니다
+                            </span>
+                          ) : (
+                            <Button
+                              label="대화 이어 가기"
+                              size="lg"
+                              icon={<MessagesSquare size={17} aria-hidden />}
+                              onClick={() => talkMore(chat.id, turn)}
+                            />
+                          )}
+                        </div>
+                      )}
+                    </div>
+                    {last && !busy && changes.now.map((c) => <ModelNotice key={c.provider} {...c} />)}
+                  </section>
+                </Fragment>
               );
             })}
         </main>
 
         <Composer
           busy={busy}
-          collaborate={ws.mode === "collaborate"}
+          mode={ws.mode}
+          rounds={ws.rounds}
+          onRounds={(rounds) => setWs((w) => ({ ...w, rounds }))}
+          folder={folder}
+          onFolder={() => setChoosing(true)}
           models={ws.models}
           onModel={(p, id) => setWs((w) => ({ ...w, models: { ...w.models, [p]: id } }))}
           onSend={send}
           onStop={() => chat && stop(chat.id)}
         />
       </div>
+
+      {choosing && (
+        <FolderDialog
+          initial={folder}
+          password={access.password}
+          onClose={() => setChoosing(false)}
+          onPick={(picked) => {
+            setChoosing(false);
+            setWs((w) => ({
+              ...w,
+              projects: w.projects.map((p) =>
+                p.id === w.projectId ? { ...p, folder: picked } : p,
+              ),
+            }));
+          }}
+        />
+      )}
 
       {searching && (
         <SearchDialog

@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   historyFor,
   MAX_TEXT_CHARS,
-  finalPrompt,
+  checkPrompt,
   parseChatRequest,
   questionOf,
   readEvents,
+  talkPrompt,
+  talkSteps,
+  writerOf,
   type ChatMessage,
   type Turn,
 } from "../lib/chat";
@@ -38,7 +41,7 @@ describe("historyFor", () => {
   });
 });
 
-describe("협업과 첨부", () => {
+describe("단계와 첨부", () => {
   it("정리한 답이 있으면 두 AI 모두 그 답을 기억한다", () => {
     const t = turn("q1", "g1", "c1");
     t.answers.merged = { status: "done", text: "m1", model: "claude-opus-5-6" };
@@ -52,9 +55,28 @@ describe("협업과 첨부", () => {
     expect(historyFor([t], "claude", ask("q2"))[1].content).toBe("초안");
   });
 
-  it("초안과 검토가 모두 있어야 최종안을 쓴다", () => {
-    expect(finalPrompt(turn("q", "g", "c"))).toContain("<review>\nc\n</review>");
-    expect(finalPrompt(turn("q", "g", "", "error"))).toBeNull();
+  it("검토를 마치면 Claude의 최종안을, 못 마치면 초안을 기억한다", () => {
+    const t: Turn = { ...turn("q1", "초안", "## 최종안"), kind: "check" };
+    expect(checkPrompt(t)).toContain("<draft>\n초안\n</draft>");
+    expect(historyFor([t], "chatgpt", ask("q2"))[1].content).toBe("## 최종안");
+    t.answers.claude!.status = "error";
+    expect(historyFor([t], "claude", ask("q2"))[1].content).toBe("초안");
+  });
+
+  it("두 AI가 번갈아 말하고, 앞에서 나온 말을 이름과 함께 받는다", () => {
+    expect(talkSteps(1, 2).map(writerOf)).toEqual(["claude", "chatgpt"]);
+    const t: Turn = { id: "t", prompt: "주제", kind: "talk", answers: {} };
+    expect(talkPrompt(t, "chatgpt")).toContain("먼저 말할 차례");
+    t.answers.talk0 = { status: "done", text: "나는 찬성", model: "gpt-6.2-sol" };
+    expect(talkPrompt(t, "claude")).toContain("ChatGPT: 나는 찬성");
+    expect(historyFor([t], "claude", ask("q2"))[1].content).toBe("ChatGPT: 나는 찬성");
+  });
+
+  it("만든 글 파일의 내용도 기억한다", () => {
+    const t = turn("q1", "g1", "c1");
+    const data = Buffer.from("가,나").toString("base64");
+    t.answers.claude!.files = [{ name: "표.csv", mediaType: "application/octet-stream", data }];
+    expect(historyFor([t], "claude", ask("q2"))[1].content).toContain("[만든 파일: 표.csv]\n가,나");
   });
 
   it("글 파일은 질문에 붙이고 이미지는 따로 보낸다", () => {

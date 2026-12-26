@@ -1,0 +1,76 @@
+"use client";
+
+import { Button } from "@astryxdesign/core/Button";
+import { Download } from "lucide-react";
+import type { Edit, OutputFile } from "@/lib/chat";
+
+async function download({ name, mediaType, data }: OutputFile) {
+  const blob = await (await fetch(`data:${mediaType};base64,${data}`)).blob();
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+}
+
+/** AI가 만든 그림과 파일입니다. */
+export function Files({ files }: { files: OutputFile[] }) {
+  return (
+    <div className="files">
+      {files.map((file, i) => (
+        <div key={i}>
+          {file.mediaType.startsWith("image/") && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={`data:${file.mediaType};base64,${file.data}`} alt={file.name} />
+          )}
+          <Button
+            label={`${file.name} 내려받기`}
+            icon={<Download size={16} aria-hidden />}
+            onClick={() => download(file)}
+          />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Diff({ line, lines }: Edit) {
+  let next = line;
+  return (
+    <div className="diff">
+      {lines.map((text, i) => {
+        const sign = text[0];
+        const kind = sign === "+" ? "added" : sign === "-" ? "removed" : undefined;
+        return (
+          <div key={i} className={kind}>
+            <span>{sign === "-" ? "" : next++}</span>
+            <code>{text}</code>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** 고친 파일과 줄입니다. 가장 최근에 고친 곳이 펼쳐집니다. */
+export function Edits({ edits }: { edits: Edit[] }) {
+  const lineOf = ({ line, lines }: Edit) =>
+    line + Math.max(0, lines.findIndex((l) => l[0] !== " "));
+  const count = (edit: Edit, sign: string) => edit.lines.filter((l) => l[0] === sign).length;
+  return (
+    <div className="edits">
+      <h4>고친 곳 {edits.length}</h4>
+      {edits.map((edit, i) => (
+        <details key={i} open={i === edits.length - 1}>
+          <summary>
+            <b>{edit.path}</b>
+            <span>{edit.created ? "새 파일" : `${lineOf(edit)}번째 줄`}</span>
+            <span className="added">+{count(edit, "+")}</span>
+            <span className="removed">-{count(edit, "-")}</span>
+          </summary>
+          <Diff {...edit} />
+        </details>
+      ))}
+    </div>
+  );
+}

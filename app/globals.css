@@ -243,6 +243,238 @@ textarea {
   color: inherit;
 }
 
+/* 지금 하는 일과 사고 과정 */
+.thinking-button {
+  align-self: flex-start;
+  margin-left: -10px;
+  color: var(--soft);
+}
+
+.dots {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tone, var(--soft));
+  animation: dot 1.2s ease-in-out infinite;
+}
+
+.dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+    transform: none;
+  }
+
+  30% {
+    opacity: 1;
+    transform: translateY(-4px);
+  }
+}
+
+/* 움직임을 줄인 컴퓨터에서는 자리를 옮기지 않고 밝기만 바꿉니다. */
+@media (prefers-reduced-motion: reduce) {
+  .dots i {
+    animation-name: glow;
+  }
+}
+
+@keyframes glow {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.thinking {
+  display: grid;
+  gap: 10px;
+  padding: 10px;
+  font-size: 14px;
+}
+
+.thinking h3 {
+  font-size: 15px;
+}
+
+.thinking-text {
+  display: flex;
+  flex-direction: column-reverse;
+  max-height: 46dvh;
+  overflow-y: auto;
+}
+
+.thinking-text p + p {
+  margin-top: 0.6em;
+}
+
+.thinking .note {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+
+/* 모델이 바뀐 자리 */
+.model-notice {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: var(--column);
+  margin: 18px auto;
+  color: var(--soft);
+  font-size: 14px;
+}
+
+.model-notice::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--line);
+}
+
+.cards > .model-notice {
+  width: 100%;
+  margin-block: 0;
+}
+
+/* 만든 파일과 고친 곳 */
+.files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 12px;
+}
+
+.files > div {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.files img {
+  max-width: 100%;
+  max-height: 480px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.edits {
+  margin: 6px 0 14px;
+  font-size: 14px;
+}
+
+.edits h4 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+
+.edits details {
+  border-top: 1px solid var(--line);
+}
+
+.edits summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 9px 0;
+  color: var(--soft);
+  cursor: pointer;
+}
+
+.edits summary b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.edits .added {
+  color: var(--chatgpt);
+}
+
+.edits .removed {
+  color: var(--error);
+}
+
+.diff {
+  max-height: 360px;
+  margin-bottom: 12px;
+  overflow: auto;
+  padding: 8px 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.diff > div {
+  display: flex;
+  width: max-content;
+  min-width: 100%;
+}
+
+.diff .added {
+  background: color-mix(in srgb, var(--chatgpt) 10%, transparent);
+}
+
+.diff .removed {
+  background: color-mix(in srgb, var(--error) 10%, transparent);
+}
+
+.diff span {
+  flex: none;
+  width: 46px;
+  padding-right: 12px;
+  color: var(--soft);
+  text-align: right;
+  user-select: none;
+}
+
+.diff code {
+  padding-right: 14px;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 13px;
+  letter-spacing: 0;
+  white-space: pre;
+}
+
+.spent {
+  margin-left: auto;
+  align-self: center;
+  color: var(--soft);
+  font-size: 13px;
+}
+
+.chat-tokens {
+  color: var(--soft);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.dialog-title {
+  margin-bottom: 6px;
+  font-size: 20px;
+  letter-spacing: -0.03em;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.finder .note {
+  margin-bottom: 12px;
+}
+
 .shade,
 .narrow {
   display: none;
@@ -374,7 +606,7 @@ textarea {
   border-left: 1px solid var(--line);
 }
 
-/* 협업은 위에서 아래로 이어집니다. 최종안 한 곳만 테두리로 강조합니다. */
+/* 한 열로 볼 때는 위에서 아래로 이어집니다. 최종안 한 곳만 테두리로 강조합니다. */
 :not(.wide) > .cards .card + .card:not(.merged) {
   padding-top: 10px;
   border-top: 1px solid var(--line);
@@ -601,7 +833,8 @@ textarea {
     gap: 6px 8px;
   }
 
-  .search kbd {
+  .search kbd,
+  .chat-tokens {
     display: none;
   }
 
