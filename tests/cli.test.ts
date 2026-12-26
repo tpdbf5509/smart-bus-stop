@@ -142,10 +142,21 @@ it("Windows에서 npm이 만든 .cmd 대신 원본을 찾는다", () => {
   const js = join(bin, "node_modules", "@openai", "codex", "bin", "codex.js");
   mkdirSync(join(js, ".."), { recursive: true });
   writeFileSync(js, "");
-  writeFileSync(join(bin, "codex.cmd"), "");
-  expect(findTool("chatgpt", { PATH: bin } as unknown as NodeJS.ProcessEnv, "win32")).toEqual([process.execPath, js]);
+  expect(findTool("chatgpt", { PATH: bin } as unknown as NodeJS.ProcessEnv, true)).toEqual([process.execPath, js]);
   writeFileSync(join(bin, "claude.exe"), "");
-  expect(findTool("claude", { Path: bin } as unknown as NodeJS.ProcessEnv, "win32")).toEqual([join(bin, "claude.exe")]);
+  expect(findTool("claude", { Path: bin } as unknown as NodeJS.ProcessEnv, true)).toEqual([join(bin, "claude.exe")]);
+});
+
+it("막 설치해 PATH에 없는 도구도 찾는다", () => {
+  const js = join(bin, "npm", "node_modules", "@openai", "codex", "bin", "codex.js");
+  mkdirSync(join(js, ".."), { recursive: true });
+  writeFileSync(js, "");
+  const pack = join(bin, "Microsoft", "WinGet", "Packages", "Anthropic.ClaudeCode_x");
+  mkdirSync(pack, { recursive: true });
+  writeFileSync(join(pack, "claude.exe"), "");
+  const env = { PATH: "", APPDATA: bin, LOCALAPPDATA: bin } as unknown as NodeJS.ProcessEnv;
+  expect(findTool("chatgpt", env, true)).toEqual([process.execPath, js]);
+  expect(findTool("claude", env, true)).toEqual([join(pack, "claude.exe")]);
 });
 
 it("로그인 상태를 도구에게 묻는다", async () => {

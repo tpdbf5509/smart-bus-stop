@@ -1,4 +1,5 @@
 // 내 컴퓨터에서 all ai를 켭니다. 기본은 구독이고, --api를 붙이면 API 키를 씁니다.
+// --login을 붙이면 이미 로그인했어도 다시 로그인합니다.
 // --dev를 붙이면 고친 코드가 바로 반영됩니다. 이때는 npm install이 먼저 필요합니다.
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -41,7 +42,26 @@ function openBrowser() {
   spawn(command, args, { stdio: "ignore" }).on("error", () => {});
 }
 
-/** 구독 로그인을 확인합니다. 로그인은 공식 도구가 직접 합니다. */
+/** 이 창에서 명령을 실행하고 끝날 때까지 기다립니다. */
+const runHere = (file, args, options) =>
+  new Promise((resolve) => {
+    spawn(file, args, { stdio: "inherit", ...options })
+      .on("close", resolve)
+      .on("error", resolve);
+  });
+
+async function agree(question) {
+  if (!process.stdin.isTTY) return false;
+  const prompt = createInterface({ input: process.stdin, output: process.stdout });
+  const answer = await new Promise((resolve) => {
+    prompt.on("close", () => resolve("n"));
+    prompt.question(`${question} (Enter = 예, n = 아니요) `, resolve);
+  });
+  prompt.close();
+  return !/^n/i.test(answer.trim());
+}
+
+/** 도구 설치와 구독 로그인을 확인합니다. 로그인은 공식 도구가 직접 합니다. */
 async function checkSubscriptions() {
   const providers = Object.keys(TOOLS);
   console.log("구독 로그인을 확인하는 중입니다.");
@@ -50,14 +70,19 @@ async function checkSubscriptions() {
   for (const [i, provider] of providers.entries()) {
     const { name, install, login } = TOOLS[provider];
     let state = states[i];
-    if (state === "signedOut" && process.stdin.isTTY) {
+    if (state === "missing") {
+      console.log(`\n${name}가 설치되어 있지 않습니다. 설치 명령은 ${install} 입니다.`);
+      if (await agree("지금 설치할까요?")) {
+        // 정해진 명령만 넘깁니다. npm은 Windows에서 셸이 있어야 켜집니다.
+        await runHere(install, [], { shell: true });
+        state = await toolStatus(provider);
+      }
+    }
+    const again = state === "ready" && process.argv.includes("--login");
+    if ((state === "signedOut" || state === "api" || again) && process.stdin.isTTY) {
       console.log(`\n${name} 로그인을 시작합니다. 열리는 브라우저에서 구독 계정으로 로그인하세요.`);
       const [file, ...args] = findTool(provider);
-      await new Promise((resolve) => {
-        spawn(file, [...args, ...login], { stdio: "inherit", env: toolEnv() })
-          .on("close", resolve)
-          .on("error", resolve);
-      });
+      await runHere(file, [...args, ...login], { env: toolEnv() });
       state = await toolStatus(provider);
     }
     if (state === "ready") {

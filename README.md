@@ -23,14 +23,10 @@ API 키로 쓸 때 사용량은 `lib/models.ts`에 적은 요금으로 계산한
 API 키 없이 ChatGPT와 Claude 유료 구독으로 씁니다. 이 컴퓨터에 설치한 공식 Codex와 Claude Code를 앱이 불러 답을 받습니다.
 
 1. [Node.js](https://nodejs.org) LTS 버전을 설치합니다.
-2. 공식 도구 두 개를 설치합니다. Windows에서는 명령 프롬프트에서 아래 두 줄을 실행합니다.
-   ```
-   winget install Anthropic.ClaudeCode
-   npm install -g @openai/codex
-   ```
-3. `npm run pack`으로 만든 `all-ai.zip`의 압축을 풉니다.
-4. 폴더에서 새 명령 프롬프트를 열고 `node scripts/local.mjs`를 실행합니다.
-5. 처음 한 번은 열리는 브라우저에서 각 구독 계정으로 로그인합니다.
+2. `npm run pack`으로 만든 `all-ai.zip`의 압축을 풉니다.
+3. 폴더에서 명령 프롬프트를 열고 `node scripts/local.mjs`를 실행합니다.
+4. Codex나 Claude Code가 없으면 설치할지 묻습니다. Enter를 누르면 공식 패키지를 설치합니다.
+5. 처음 한 번은 열리는 브라우저에서 각 구독 계정으로 로그인합니다. 다시 로그인하려면 `--login`을 붙여 켭니다.
 
 쓰는 동안 검은 창을 닫지 마세요. 이 방법으로 켜면 비밀번호를 묻지 않고, 이 컴퓨터에서만 열립니다.
 

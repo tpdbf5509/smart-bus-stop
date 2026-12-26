@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { ChatEvent, ChatMessage, ChatRequest } from "./chat";
-import { findTool, toolEnv, TOOLS } from "./cli-path.mjs";
+import { findTool, isWindows, toolEnv, TOOLS } from "./cli-path.mjs";
 import { PROVIDER_NAME, type Provider } from "./models";
 
 const INSTRUCTIONS =
@@ -77,10 +77,11 @@ const codexArgs = (model: string, images: string[]) => [
 /** 도구가 낸 오류를 바로 조치할 수 있는 문장으로 바꿉니다. */
 export function describeToolError(provider: Provider, detail: string): string {
   const name = PROVIDER_NAME[provider];
-  if (/not logged in|\/login|authenticat|unauthorized|\b401\b|log ?in again/i.test(detail)) {
-    return `${TOOLS[provider].name} 로그인이 필요합니다. 검은 창을 닫고 다시 켜면 안내합니다.`;
-  }
   const original = detail.trim().slice(0, 300);
+  if (/not logged in|\/login|authenticat|unauthorized|\b401\b|log ?in again/i.test(detail)) {
+    const { name: tool, bin, login } = TOOLS[provider];
+    return `${tool} 로그인이 필요합니다. 새 명령 프롬프트에서 ${bin} ${login.join(" ")} 을 실행해 로그인한 뒤 다시 받기를 누르세요. (${original})`;
+  }
   if (/hit your|usage limit|rate.?limit|limit reached|\b429\b/i.test(detail)) {
     return `${name} 구독 한도에 걸렸습니다. (${original})`;
   }
@@ -140,7 +141,7 @@ export function readCodex(line: Line): ChatEvent | null {
 
 function kill(child: ChildProcess) {
   if (child.exitCode !== null || child.signalCode !== null || !child.pid) return;
-  if (process.platform === "win32") {
+  if (isWindows()) {
     // Codex는 안에서 다른 프로그램을 켜므로 함께 끕니다.
     spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], {
       stdio: "ignore",
@@ -160,7 +161,7 @@ export async function* streamFromTool(
   const command = findTool(provider);
   if (!command) {
     const { name, install } = TOOLS[provider];
-    yield { type: "error", message: `${name}를 찾지 못했습니다. 설치 명령은 ${install} 입니다.` };
+    yield { type: "error", message: `${name}가 설치되어 있지 않습니다. 새 명령 프롬프트에서 ${install} 을 실행한 뒤 다시 켜세요.` };
     return;
   }
 

@@ -16,7 +16,7 @@ export async function GET(req: Request) {
     return Response.json({
       subscription: true,
       notice: waiting.length
-        ? `${waiting.join(", ")} 구독 로그인이 필요합니다. 검은 창을 닫고 다시 켜면 안내합니다.`
+        ? `${waiting.join(", ")} 준비가 필요합니다. 검은 창을 닫고 다시 켜면 설치와 로그인을 안내합니다.`
         : undefined,
     });
   }
