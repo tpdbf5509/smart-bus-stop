@@ -24,7 +24,10 @@ export type Answer = {
   note?: string;
 };
 
-/** merged는 협업에서 두 답을 하나로 정리한 답입니다. Claude가 씁니다. */
+/** 협업에서 두 답을 하나로 정리하는 AI입니다. */
+export const MERGER: Provider = "chatgpt";
+
+/** merged는 협업에서 두 답을 하나로 정리한 답입니다. */
 export type Slot = Provider | "merged";
 
 export type Attachment =

@@ -163,7 +163,7 @@ export function Chat({
                 <>
                   두 AI가 답한 뒤
                   <br />
-                  하나로 정리합니다
+                  ChatGPT가 하나로 정리합니다
                 </>
               )}
             </p>

@@ -94,7 +94,7 @@ export function Composer({
         aria-label="질문"
         placeholder={
           collaborate
-            ? "두 AI가 답한 뒤 하나로 정리합니다"
+            ? "두 AI가 답한 뒤 ChatGPT가 정리합니다"
             : targets.length === 2
               ? "두 AI에게 함께 묻기"
               : `${PROVIDER_NAME[targets[0]]}에게 묻기`

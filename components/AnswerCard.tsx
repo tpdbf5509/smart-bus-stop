@@ -4,8 +4,15 @@ import { ArrowRightLeft, Copy, RotateCcw, Sparkles } from "lucide-react";
 import { memo, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import type { Answer, Slot } from "@/lib/chat";
-import { modelLabel, MODELS, otherProvider, PROVIDER_NAME } from "@/lib/models";
+import { MERGER, type Answer, type Slot } from "@/lib/chat";
+import {
+  isKnownModel,
+  modelLabel,
+  MODELS,
+  otherProvider,
+  PROVIDER_NAME,
+  PROVIDERS,
+} from "@/lib/models";
 import { Menu } from "./Menu";
 import { ProviderIcon } from "./ProviderIcon";
 
@@ -86,7 +93,11 @@ export function AnswerCard({
           </Menu>
         ) : (
           <span className="model">
-            {modelLabel(slot === "merged" ? "claude" : slot, answer.model)}
+            {modelLabel(
+              // 예전에 Claude가 정리한 답도 맞는 이름으로 보여 줍니다.
+              PROVIDERS.find((p) => isKnownModel(p, answer.model)) ?? MERGER,
+              answer.model,
+            )}
           </span>
         )}
       </div>

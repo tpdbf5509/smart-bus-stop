@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   historyFor,
   MAX_BODY_BYTES,
+  MERGER,
   mergePrompt,
   questionOf,
   readEvents,
@@ -70,7 +71,7 @@ export function useChats(initial: Workspace, access: Access, onUnauthorized: () 
     model: string,
     text?: string,
   ): Promise<Answer> {
-    const provider: Provider = slot === "merged" ? "claude" : slot;
+    const provider: Provider = slot === "merged" ? MERGER : slot;
     let answer: Answer = { status: "streaming", text: "", model, note: undefined };
     const update = (change: Partial<Answer>) => {
       answer = { ...answer, ...change };
@@ -135,7 +136,7 @@ export function useChats(initial: Workspace, access: Access, onUnauthorized: () 
 
   async function merge(chatId: string, before: Turn[], turn: Turn) {
     const text = mergePrompt(turn);
-    if (text) await receive(chatId, before, turn, "merged", ws.models.claude, text);
+    if (text) await receive(chatId, before, turn, "merged", ws.models[MERGER], text);
   }
 
   /** 새 질문을 대화 끝에 붙이고 답을 받습니다. */
