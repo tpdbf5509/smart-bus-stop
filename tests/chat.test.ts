@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   historyFor,
   MAX_TEXT_CHARS,
-  mergePrompt,
+  finalPrompt,
   parseChatRequest,
   questionOf,
   readEvents,
@@ -47,9 +47,14 @@ describe("협업과 첨부", () => {
     }
   });
 
-  it("답이 하나라도 없으면 정리하지 않는다", () => {
-    expect(mergePrompt(turn("q", "g", "c"))).toContain("<claude>\nc\n</claude>");
-    expect(mergePrompt(turn("q", "g", "", "error"))).toBeNull();
+  it("협업이 도중에 끝나면 검토가 아니라 초안을 기억한다", () => {
+    const t: Turn = { ...turn("q1", "초안", "검토"), kind: "collaborate" };
+    expect(historyFor([t], "claude", ask("q2"))[1].content).toBe("초안");
+  });
+
+  it("초안과 검토가 모두 있어야 최종안을 쓴다", () => {
+    expect(finalPrompt(turn("q", "g", "c"))).toContain("<review>\nc\n</review>");
+    expect(finalPrompt(turn("q", "g", "", "error"))).toBeNull();
   });
 
   it("글 파일은 질문에 붙이고 이미지는 따로 보낸다", () => {

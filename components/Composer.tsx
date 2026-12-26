@@ -1,6 +1,11 @@
 "use client";
 
-import { Paperclip, SendHorizontal, Square, X } from "lucide-react";
+import { Button } from "@astryxdesign/core/Button";
+import { ChatComposer, ChatSendButton } from "@astryxdesign/core/Chat";
+import { Selector } from "@astryxdesign/core/Selector";
+import { ToggleButton } from "@astryxdesign/core/ToggleButton";
+import { Token } from "@astryxdesign/core/Token";
+import { Paperclip } from "lucide-react";
 import { useRef, useState, type KeyboardEvent } from "react";
 import { MAX_ATTACHMENTS, readAttachment } from "@/lib/attach";
 import type { Attachment } from "@/lib/chat";
@@ -62,108 +67,108 @@ export function Composer({
   }
 
   return (
-    <form
+    <ChatComposer
       className="composer"
-      onSubmit={(e) => {
-        e.preventDefault();
-        submit();
-      }}
-    >
-      {(files.length > 0 || error) && (
-        <div className="files">
-          {files.map((f, i) => (
-            <span key={i} className="file">
-              <span className="clip">{f.name}</span>
-              <button
-                type="button"
-                aria-label={`${f.name} 빼기`}
-                onClick={() => setFiles(files.filter((_, j) => j !== i))}
-              >
-                <X size={14} aria-hidden />
-              </button>
-            </span>
-          ))}
-          {error && (
-            <span className="note error" role="alert">
-              {error}
-            </span>
-          )}
-        </div>
-      )}
-      <textarea
-        aria-label="질문"
-        placeholder={
-          collaborate
-            ? "두 AI가 답한 뒤 ChatGPT가 정리합니다"
-            : targets.length === 2
-              ? "두 AI에게 함께 묻기"
-              : `${PROVIDER_NAME[targets[0]]}에게 묻기`
-        }
-        rows={1}
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        onKeyDown={onKeyDown}
-      />
-      <div className="composer-row">
-        <input
-          ref={input}
-          type="file"
-          multiple
-          hidden
-          onChange={(e) => {
-            void attach([...(e.target.files ?? [])]);
-            e.target.value = "";
-          }}
+      elevation="none"
+      value={value}
+      onChange={setValue}
+      onSubmit={submit}
+      status={error ? { type: "error", message: error } : undefined}
+      headerActions={
+        files.length > 0 &&
+        files.map((f, i) => (
+          <Token
+            key={i}
+            label={f.name}
+            onRemove={() => setFiles(files.filter((_, j) => j !== i))}
+          />
+        ))
+      }
+      input={
+        <textarea
+          aria-label="질문"
+          placeholder={
+            collaborate
+              ? "ChatGPT가 쓰고 Claude가 검토합니다"
+              : targets.length === 2
+                ? "두 AI에게 함께 묻기"
+                : `${PROVIDER_NAME[targets[0]]}에게 묻기`
+          }
+          rows={1}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          onKeyDown={onKeyDown}
         />
-        <button
-          type="button"
-          className="btn plain"
-          aria-label="파일 첨부"
-          onClick={() => input.current?.click()}
-        >
-          <Paperclip size={18} aria-hidden />
-        </button>
-        {PROVIDERS.map((p) => {
-          const on = targets.includes(p);
-          return (
-            <span key={p} className={on ? "chip" : "chip off"}>
-              <button
-                type="button"
-                aria-pressed={on}
-                title={on ? `${PROVIDER_NAME[p]} 빼기` : `${PROVIDER_NAME[p]}에게도 묻기`}
-                // 적어도 한 모델에는 물어야 합니다.
-                disabled={collaborate || (on && targets.length === 1)}
-                onClick={() =>
-                  setPicked(PROVIDERS.filter((x) => (x === p ? !on : picked.includes(x))))
-                }
-              >
-                <ProviderIcon provider={p} size={18} />
-                {PROVIDER_NAME[p]}
-              </button>
-              <select
-                aria-label={`${PROVIDER_NAME[p]} 모델`}
-                value={models[p]}
-                onChange={(e) => onModel(p, e.target.value)}
-              >
-                {MODELS[p].map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.label}
-                  </option>
-                ))}
-              </select>
-            </span>
-          );
-        })}
-        {busy ? (
-          <button type="button" className="btn primary send" aria-label="멈추기" onClick={onStop}>
-            <Square size={18} aria-hidden />
-          </button>
-        ) : (
-          <button className="btn primary send" aria-label="보내기" disabled={!value.trim()}>
-            <SendHorizontal size={20} aria-hidden />
-          </button>
-        )}
-      </div>
-    </form>
+      }
+      footerActions={
+        <>
+          <input
+            ref={input}
+            type="file"
+            multiple
+            hidden
+            onChange={(e) => {
+              void attach([...(e.target.files ?? [])]);
+              e.target.value = "";
+            }}
+          />
+          <Button
+            variant="ghost"
+            size="lg"
+            label="파일 첨부"
+            icon={<Paperclip size={18} aria-hidden />}
+            onClick={() => input.current?.click()}
+          />
+          {PROVIDERS.map((p) => {
+            const on = targets.includes(p);
+            // 적어도 한 AI에는 물어야 합니다.
+            const fixed = collaborate || (on && targets.length === 1);
+            return (
+              <span key={p} className="chip">
+                <ToggleButton
+                  size="lg"
+                  label={PROVIDER_NAME[p]}
+                  tooltip={
+                    collaborate
+                      ? "협업에는 두 AI가 모두 필요합니다"
+                      : fixed
+                        ? "적어도 한 AI에게는 물어야 합니다"
+                        : on
+                          ? `${PROVIDER_NAME[p]} 빼기`
+                          : `${PROVIDER_NAME[p]}에게도 묻기`
+                  }
+                  icon={<ProviderIcon provider={p} size={18} />}
+                  isPressed={on}
+                  onPressedChange={() =>
+                    !fixed &&
+                    setPicked(PROVIDERS.filter((x) => (x === p ? !on : picked.includes(x))))
+                  }
+                />
+                {on && (
+                  <Selector
+                    label={`${PROVIDER_NAME[p]} 모델`}
+                    isLabelHidden
+                    size="lg"
+                    variant="ghost"
+                    placement="above"
+                    options={MODELS[p].map((m) => ({ value: m.id, label: m.label }))}
+                    value={models[p]}
+                    onChange={(id) => onModel(p, id)}
+                  />
+                )}
+              </span>
+            );
+          })}
+        </>
+      }
+      sendButton={
+        <ChatSendButton
+          isStopShown={busy}
+          isDisabled={!busy && !value.trim()}
+          onSend={submit}
+          onStop={onStop}
+        />
+      }
+    />
   );
 }

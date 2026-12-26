@@ -47,7 +47,11 @@ async function* streamChatGPT(req: ChatRequest, signal: AbortSignal): AsyncGener
         yield { type: "delta", text: event.delta };
         break;
       case "response.completed":
-        yield { type: "done", cost: cost(event.response.usage) ?? undefined };
+        yield {
+          type: "done",
+          cost: cost(event.response.usage) ?? undefined,
+          tokens: event.response.usage?.total_tokens,
+        };
         return;
       case "response.incomplete":
         yield {
@@ -107,6 +111,11 @@ async function* streamClaude(req: ChatRequest, signal: AbortSignal): AsyncGenera
       cacheRead: usage.cache_read_input_tokens ?? 0,
       cacheWrite: usage.cache_creation_input_tokens ?? 0,
     }),
+    tokens:
+      usage.input_tokens +
+      usage.output_tokens +
+      (usage.cache_read_input_tokens ?? 0) +
+      (usage.cache_creation_input_tokens ?? 0),
   };
 }
 

@@ -13,7 +13,7 @@ export type ChatRequest = {
 /** 서버가 한 줄에 하나씩 보내는 이벤트입니다. cost는 달러 추정치입니다. */
 export type ChatEvent =
   | { type: "delta"; text: string }
-  | { type: "done"; note?: string; cost?: number }
+  | { type: "done"; note?: string; cost?: number; tokens?: number }
   | { type: "error"; message: string };
 
 export type Answer = {
@@ -24,10 +24,15 @@ export type Answer = {
   note?: string;
 };
 
-/** 협업에서 두 답을 하나로 정리하는 AI입니다. */
-export const MERGER: Provider = "chatgpt";
+/**
+ * 협업은 ChatGPT 초안, Claude 검토, ChatGPT 최종안 순서로 이어집니다.
+ * 초안은 chatgpt, 검토는 claude, 최종안은 merged 자리에 담습니다.
+ */
+export const STEPS = ["chatgpt", "claude", "merged"] as const satisfies Slot[];
 
-/** merged는 협업에서 두 답을 하나로 정리한 답입니다. */
+export const writerOf = (slot: Slot): Provider => (slot === "merged" ? "chatgpt" : slot);
+
+/** merged는 두 AI의 글을 바탕으로 쓴 마지막 답입니다. */
 export type Slot = Provider | "merged";
 
 export type Attachment =
@@ -37,6 +42,8 @@ export type Turn = {
   id: string;
   /** 화면에 보이는 질문입니다. */
   prompt: string;
+  /** collaborate는 협업, review는 한 AI의 답을 다른 AI에게 보낸 질문입니다. */
+  kind?: "collaborate" | "review";
   /** 화면의 질문과 다른 글을 보낼 때만 있습니다. */
   sent?: string;
   attachments?: Attachment[];
@@ -75,8 +82,10 @@ export function historyFor(
 ): ChatMessage[] {
   const messages: ChatMessage[] = [];
   for (const turn of before) {
-    const merged = turn.answers.merged;
-    const answer = usable(merged) ? merged : turn.answers[provider];
+    const { merged, chatgpt } = turn.answers;
+    // 협업이 도중에 끝나면 검토가 아니라 초안을 답으로 기억합니다.
+    const own = turn.kind === "collaborate" ? chatgpt : turn.answers[provider];
+    const answer = usable(merged) ? merged : own;
     if (!answer || !usable(answer)) continue;
     messages.push(questionOf(turn), { role: "assistant", content: answer.text });
   }
@@ -84,15 +93,15 @@ export function historyFor(
   return messages;
 }
 
-/** 협업: 두 답을 하나로 정리해 달라는 글입니다. 두 답이 모두 있어야 합니다. */
-export function mergePrompt(turn: Turn): string | null {
+/** 협업의 마지막 단계입니다. 초안과 검토가 모두 있어야 합니다. */
+export function finalPrompt(turn: Turn): string | null {
   const { chatgpt, claude } = turn.answers;
   if (!usable(chatgpt) || !usable(claude)) return null;
   return [
     turn.sent ?? turn.prompt,
-    `위 질문에 두 AI가 따로 답했습니다. 두 답을 비교해 가장 정확한 답 하나로 정리해 주세요. 서로 다른 부분은 어느 쪽이 왜 맞는지 짧게 밝혀 주세요. 질문과 같은 언어로 써 주세요.`,
-    `<chatgpt>\n${chatgpt!.text}\n</chatgpt>`,
-    `<claude>\n${claude!.text}\n</claude>`,
+    `아래는 위 질문에 당신이 쓴 초안과 Claude의 검토입니다. 맞는 지적을 반영해 초안을 고치고, 틀린 지적은 따르지 마세요. 고친 과정은 설명하지 말고 최종 답만 써 주세요. 질문과 같은 언어로 써 주세요.`,
+    `<draft>\n${chatgpt!.text}\n</draft>`,
+    `<review>\n${claude!.text}\n</review>`,
   ].join("\n\n");
 }
 

@@ -1,19 +1,18 @@
 "use client";
 
-import { ArrowRightLeft, Copy, RotateCcw, Sparkles } from "lucide-react";
+import { Button } from "@astryxdesign/core/Button";
+import { ArrowRightLeft, Copy, RotateCcw } from "lucide-react";
 import { memo, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { MERGER, type Answer, type Slot } from "@/lib/chat";
+import { writerOf, type Answer, type Slot } from "@/lib/chat";
 import {
   isKnownModel,
   modelLabel,
-  MODELS,
   otherProvider,
   PROVIDER_NAME,
   PROVIDERS,
 } from "@/lib/models";
-import { Menu } from "./Menu";
 import { ProviderIcon } from "./ProviderIcon";
 
 const Text = memo(function Text({ children }: { children: string }) {
@@ -31,25 +30,48 @@ const Text = memo(function Text({ children }: { children: string }) {
   );
 });
 
+const STEP_TITLE: Record<Slot, string> = {
+  chatgpt: "초안",
+  claude: "검토",
+  merged: "최종안",
+};
+
 export function AnswerCard({
   slot,
+  step,
   answer,
   onRetry,
   onForward,
 }: {
   slot: Slot;
-  answer: Answer;
+  /** 협업에서 몇 번째 단계인지 나타냅니다. */
+  step?: number;
+  /** 없으면 아직 차례가 오지 않은 단계입니다. */
+  answer?: Answer;
   /** 마지막 질문의 답에만 있습니다. */
-  onRetry?: (model?: string) => void;
+  onRetry?: () => void;
   onForward?: () => void;
 }) {
   const [copied, setCopied] = useState("복사");
-  const streaming = answer.status === "streaming";
-  const title = slot === "merged" ? "함께 정리한 답" : PROVIDER_NAME[slot];
+  const writer = PROVIDERS.find((p) => answer && isKnownModel(p, answer.model)) ?? writerOf(slot);
+  const name = PROVIDER_NAME[writer];
+  const title = step ? STEP_TITLE[slot] : slot === "merged" ? "함께 정리한 답" : name;
 
-  async function copy() {
+  if (!answer) {
+    return (
+      <article className="card waiting" aria-label={title}>
+        <h3>
+          {step}. {title}
+        </h3>
+        <span className="model">{name} 차례를 기다립니다</span>
+      </article>
+    );
+  }
+  const streaming = answer.status === "streaming";
+
+  async function copy(text: string) {
     try {
-      await navigator.clipboard.writeText(answer.text);
+      await navigator.clipboard.writeText(text);
       setCopied("복사했습니다");
     } catch {
       setCopied("복사하지 못했습니다");
@@ -58,53 +80,27 @@ export function AnswerCard({
   }
 
   return (
-    <article className={`card ${slot}`} aria-label={title} aria-busy={streaming}>
+    <article
+      className={slot === "merged" ? "card merged" : `card ${writer}`}
+      aria-label={title === name ? name : `${name} ${title}`}
+      aria-busy={streaming}
+    >
       <div className="card-head">
-        {slot === "merged" ? (
-          <Sparkles className="accent" size={24} aria-hidden />
-        ) : (
-          <ProviderIcon provider={slot} size={28} />
-        )}
-        <h3>{title}</h3>
-        {slot !== "merged" && onRetry && !streaming ? (
-          <Menu
-            align="right"
-            label={modelLabel(slot, answer.model)}
-            ariaLabel={`${title} 다른 모델로 다시 받기`}
-          >
-            {(close) => (
-              <>
-                <p className="hint">고른 모델로 이 답을 다시 받습니다</p>
-                {MODELS[slot].map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    className="item"
-                    onClick={() => {
-                      close();
-                      onRetry(m.id);
-                    }}
-                  >
-                    {m.label}
-                  </button>
-                ))}
-              </>
-            )}
-          </Menu>
-        ) : (
-          <span className="model">
-            {modelLabel(
-              // 예전에 Claude가 정리한 답도 맞는 이름으로 보여 줍니다.
-              PROVIDERS.find((p) => isKnownModel(p, answer.model)) ?? MERGER,
-              answer.model,
-            )}
-          </span>
-        )}
+        <ProviderIcon provider={writer} size={22} />
+        <h3>
+          {step && `${step}. `}
+          {title}
+        </h3>
+        <span className="model">{modelLabel(writer, answer.model)}</span>
       </div>
 
       <div className="card-body">
         {answer.text && <Text>{answer.text}</Text>}
-        {streaming && !answer.text && <p className="note">생각하는 중입니다</p>}
+        {streaming && !answer.text && (
+          <p className="note">
+            {step && slot === "claude" ? "초안을 검토하는 중입니다" : "생각하는 중입니다"}
+          </p>
+        )}
         {answer.note && (
           <p className={answer.status === "error" ? "note error" : "note"} role="status">
             {answer.note}
@@ -115,22 +111,21 @@ export function AnswerCard({
       {!streaming && (
         <div className="card-actions">
           {answer.text && (
-            <button type="button" className="btn" onClick={copy}>
-              <Copy size={17} aria-hidden />
-              {copied}
-            </button>
+            <Button label={copied} icon={<Copy size={16} aria-hidden />} onClick={() => copy(answer.text)} />
           )}
           {answer.text && slot !== "merged" && onForward && (
-            <button type="button" className="btn" onClick={onForward}>
-              <ArrowRightLeft size={17} aria-hidden />
-              {PROVIDER_NAME[otherProvider(slot)]}에게 보내기
-            </button>
+            <Button
+              label={`${PROVIDER_NAME[otherProvider(slot)]}에게 보내기`}
+              icon={<ArrowRightLeft size={16} aria-hidden />}
+              onClick={onForward}
+            />
           )}
-          {onRetry && (slot === "merged" || answer.status !== "done") && (
-            <button type="button" className="btn" onClick={() => onRetry()}>
-              <RotateCcw size={17} aria-hidden />
-              다시 받기
-            </button>
+          {onRetry && (
+            <Button
+              label="다시 받기"
+              icon={<RotateCcw size={16} aria-hidden />}
+              onClick={onRetry}
+            />
           )}
         </div>
       )}

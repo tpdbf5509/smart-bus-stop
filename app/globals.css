@@ -1,34 +1,62 @@
+@layer reset, astryx-base, astryx-theme;
+
+@import "@astryxdesign/core/reset.css";
+@import "@astryxdesign/core/astryx.css";
+@import "@astryxdesign/theme-neutral/theme.css";
+
 :root {
   color-scheme: dark;
-  --bg: #0f111a;
-  --bar: #141622;
-  --panel: #1c1f2c;
-  --raised: #252838;
-  --line: #373b4e;
-  --ink: #eceef6;
-  --soft: #a9aec2;
-  --point: #a78bfa;
-  --chatgpt: #7fdcb2;
-  --claude: #eda17f;
-  --error: #f0a3a0;
-  --on-point: #17112b;
-  --side: clamp(14px, 2.2vw, 36px);
+  --bg: #121212;
+  --panel: #1c1c1c;
+  --raised: #282828;
+  --line: #303030;
+  --ink: #ededed;
+  --soft: #a3a3a3;
+  --point: #dcdcdc;
+  --on-point: #161616;
+  --chatgpt: #8fd0b2;
+  --claude: #e0a88c;
+  --error: #eba5a1;
+  --side: clamp(14px, 2.2vw, 32px);
+  /* 채팅과 협업의 본문 폭입니다. */
+  --column: 880px;
 }
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #fbfbfd;
-  --bar: #f1f2f7;
-  --panel: #f1f2f7;
-  --raised: #e4e5ee;
-  --line: #d8dae4;
-  --ink: #262a36;
-  --soft: #5f6578;
-  --point: #6f5bb8;
-  --chatgpt: #33835f;
-  --claude: #b3633f;
-  --error: #a1423e;
+  --bg: #fafafa;
+  --panel: #f0f0f0;
+  --raised: #e4e4e4;
+  --line: #dadada;
+  --ink: #242424;
+  --soft: #666;
+  --point: #303030;
   --on-point: #fff;
+  --chatgpt: #33835f;
+  --claude: #a85f3e;
+  --error: #a1423e;
+}
+
+/* Astryx의 neutral 테마를 이 앱의 색과 글꼴로 바꿉니다. */
+[data-astryx-theme] {
+  --color-background-body: var(--bg);
+  --color-background-surface: var(--panel);
+  --color-background-card: var(--panel);
+  --color-background-popover: var(--panel);
+  --color-text-primary: var(--ink);
+  --color-text-secondary: var(--soft);
+  --color-icon-primary: var(--ink);
+  --color-icon-secondary: var(--soft);
+  --color-border: var(--line);
+  --color-accent: var(--point);
+  --color-on-accent: var(--on-point);
+  --color-info: var(--soft);
+  --color-info-muted: var(--panel);
+  --color-on-info-muted: var(--ink);
+  --color-text-info: var(--ink);
+  --color-icon-info: var(--soft);
+  --font-family-body: "Pretendard Variable", Pretendard, -apple-system, sans-serif;
+  --font-family-heading: var(--font-family-body);
 }
 
 * {
@@ -58,38 +86,18 @@ p {
   margin: 0;
 }
 
-button,
-input,
-select,
 textarea {
   font: inherit;
   letter-spacing: inherit;
   color: inherit;
 }
 
-button {
-  cursor: pointer;
-}
-
-button:disabled {
-  cursor: default;
-  opacity: 0.45;
-}
-
-:focus-visible {
-  outline: 2px solid var(--point);
-  outline-offset: 2px;
-}
-
 .clip {
+  display: block;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.accent {
-  color: var(--point);
 }
 
 .icon-chatgpt {
@@ -98,48 +106,6 @@ button:disabled {
 
 .icon-claude {
   color: var(--claude);
-}
-
-.btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 40px;
-  padding: 0 14px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--panel);
-  white-space: nowrap;
-}
-
-.btn:hover:not(:disabled) {
-  background: var(--raised);
-}
-
-.btn svg {
-  flex: none;
-}
-
-.btn.strong {
-  max-width: 220px;
-  font-weight: 600;
-}
-
-.btn.plain {
-  border-color: transparent;
-  background: none;
-}
-
-.btn.primary {
-  border-color: var(--point);
-  background: var(--point);
-  color: var(--on-point);
-  font-weight: 600;
-}
-
-.btn.primary:hover:not(:disabled) {
-  background: var(--point);
-  filter: brightness(1.08);
 }
 
 .brand {
@@ -177,31 +143,11 @@ button:disabled {
 }
 
 .login form {
-  max-width: 380px;
-}
-
-.login label {
-  font-size: 14px;
-  color: var(--soft);
-}
-
-.login-row {
   display: flex;
-  gap: 12px;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--soft);
-}
-
-.login input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: none;
-}
-
-.login .note {
-  min-height: 28px;
-  margin-top: 10px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  max-width: 380px;
 }
 
 /* 전체 틀 */
@@ -220,125 +166,81 @@ button:disabled {
 }
 
 .sidebar {
+  min-height: 0;
+  height: 100%;
+  border-right: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.top {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  min-height: 0;
-  padding: calc(16px + env(safe-area-inset-top)) 14px 12px;
-  border-right: 1px solid var(--line);
-  background: var(--bar);
+  gap: 8px;
 }
 
-.sidebar .brand {
-  padding: 0 6px 8px;
-}
-
-.sidebar .btn.wide {
+.wide {
   width: 100%;
 }
 
-.sidebar .btn.wide .clip {
-  flex: 1;
-  text-align: left;
+/* 삭제 버튼은 마우스를 올리거나 키보드로 옮겨 갈 때만 보입니다. */
+@media (hover: hover) {
+  .row button[aria-label$=" 삭제"]:not(:focus-visible) {
+    opacity: 0;
+  }
+
+  .row:hover button[aria-label$=" 삭제"] {
+    opacity: 1;
+  }
 }
 
-.sidebar nav {
-  flex: 1;
-  min-height: 0;
-  margin-top: 6px;
-  overflow-y: auto;
-}
-
-.sidebar nav .item {
-  justify-content: flex-start;
-}
-
-.sidebar nav .item svg {
-  flex: none;
-  color: var(--soft);
-}
-
-.sidebar nav .item[aria-current="true"] {
-  background: var(--raised);
-}
-
-.sidebar nav .row {
-  position: relative;
-}
-
-.sidebar nav .remove {
-  position: absolute;
-  inset: 0 0 0 auto;
-  background: var(--raised);
-  opacity: 0;
-}
-
-.sidebar nav .row:hover .remove,
-.sidebar nav .remove:focus-visible,
-.sidebar nav .remove.asking {
-  opacity: 1;
-}
-
+/* 사용량 */
 .usage {
-  padding: 12px 8px 4px;
-  border-top: 1px solid var(--line);
-  color: var(--soft);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
   font-size: 14px;
 }
 
-.meter {
+.usage h3 {
+  font-size: 15px;
+  letter-spacing: -0.02em;
+}
+
+.usage h3:not(:first-child) {
+  margin-top: 4px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.used {
   display: grid;
-  grid-template-columns: 62px 1fr 40px;
-  align-items: center;
-  gap: 8px;
-  margin-top: 6px;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
+  gap: 4px;
+}
+
+.used p {
+  display: flex;
+  justify-content: space-between;
+}
+
+.used.chatgpt {
+  --color-accent: var(--chatgpt);
+}
+
+.used.claude {
+  --color-accent: var(--claude);
+}
+
+.usage .note {
+  font-size: 13px;
 }
 
 .limit {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 6px;
+  padding: 4px 0;
   color: inherit;
-  text-decoration: none;
-}
-
-.limit:hover {
-  color: var(--text);
-}
-
-.who {
-  text-align: left;
-}
-
-.track {
-  height: 5px;
-  overflow: hidden;
-  border-radius: 3px;
-  background: var(--line);
-}
-
-.foot {
-  position: relative;
-  display: flex;
-  justify-content: space-between;
-}
-
-.foot .menu {
-  position: static;
-}
-
-.foot .panel {
-  top: auto;
-  right: auto;
-  left: 0;
-  bottom: calc(100% + 6px);
-}
-
-.foot .btn {
-  padding: 0 8px;
 }
 
 .shade,
@@ -346,151 +248,20 @@ button:disabled {
   display: none;
 }
 
-.fill {
-  display: block;
-  height: 100%;
-}
-
-.fill.chatgpt {
-  background: var(--chatgpt);
-}
-
-.fill.claude {
-  background: var(--claude);
-}
-
-.dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--soft);
-}
-
-.dot.on {
-  background: var(--chatgpt);
-}
-
-kbd {
-  padding: 1px 7px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  background: var(--raised);
-  font: inherit;
-  font-size: 13px;
-}
-
-.notice {
-  padding: 8px var(--side);
-  border-bottom: 1px solid var(--line);
-  color: var(--soft);
-  font-size: 14px;
-}
-
-/* 열리는 목록 */
-.menu {
-  position: relative;
-}
-
-.panel {
-  position: absolute;
-  z-index: 10;
-  top: calc(100% + 6px);
-  left: 0;
-  width: 280px;
-  max-width: calc(100vw - 28px);
-  max-height: 60dvh;
-  overflow-y: auto;
-  padding: 6px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--panel);
-}
-
-.panel.right {
-  left: auto;
-  right: 0;
-}
-
 .hint {
   padding: 8px 10px;
-}
-
-.row {
-  display: flex;
-}
-
-.item {
-  flex: 1;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-width: 0;
-  min-height: 40px;
-  padding: 6px 10px;
-  border: 0;
-  border-radius: 7px;
-  background: none;
-  text-align: left;
-}
-
-.item:hover,
-.item:focus-visible {
-  background: var(--raised);
-}
-
-.item[aria-current="true"] {
-  font-weight: 600;
-}
-
-.remove {
-  min-width: 40px;
-  border: 0;
-  border-radius: 7px;
-  background: none;
-  color: var(--soft);
-}
-
-.remove.asking {
-  padding: 0 10px;
-  color: var(--error);
-  font-size: 14px;
-  white-space: nowrap;
 }
 
 .add {
   display: flex;
   gap: 6px;
   margin-top: 6px;
-  padding-top: 6px;
+  padding: 8px 4px 4px;
   border-top: 1px solid var(--line);
 }
 
-.add input,
-.settings input {
-  min-width: 0;
-  padding: 6px 10px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--bg);
-}
-
-.add input {
-  flex: 1;
-}
-
-.settings label {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 6px 10px;
-  font-size: 14px;
-}
-
-.settings input {
-  width: 72px;
-  margin-left: 4px;
+.settings {
+  padding: 6px;
 }
 
 /* 제목 */
@@ -515,29 +286,6 @@ kbd {
   text-overflow: ellipsis;
 }
 
-.modes {
-  display: flex;
-  flex: none;
-  border-radius: 20px;
-  background: var(--panel);
-}
-
-.modes button {
-  min-height: 40px;
-  padding: 0 26px;
-  border: 1px solid transparent;
-  border-radius: 20px;
-  background: none;
-  color: var(--soft);
-  white-space: nowrap;
-}
-
-.modes button[aria-pressed="true"] {
-  border-color: var(--point);
-  color: var(--ink);
-  font-weight: 600;
-}
-
 /* 질문과 답 */
 .turns {
   flex: 1;
@@ -554,6 +302,15 @@ kbd {
 .turn:last-child {
   min-height: calc(100% - 40px);
   scroll-margin-top: 20px;
+}
+
+.turn {
+  max-width: var(--column);
+  margin-inline: auto;
+}
+
+.turn.wide {
+  max-width: 1320px;
 }
 
 .prompt {
@@ -584,17 +341,13 @@ kbd {
 
 .cards {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
   margin-top: 14px;
 }
 
-.cards.single,
-.card.merged {
-  grid-column: 1 / -1;
-}
-
-.cards.single {
-  grid-template-columns: minmax(0, 1fr);
+.wide .cards {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
 }
 
 .card {
@@ -602,22 +355,6 @@ kbd {
   display: flex;
   flex-direction: column;
   min-width: 0;
-}
-
-.card + .card {
-  padding-left: 28px;
-  border-left: 1px solid var(--line);
-}
-
-.card.chatgpt:not(:last-child) {
-  padding-right: 28px;
-}
-
-.card.merged {
-  margin-top: 20px;
-  padding: 6px 20px;
-  border: 1px solid var(--point);
-  border-radius: 12px;
 }
 
 .card.chatgpt {
@@ -628,15 +365,50 @@ kbd {
   --tone: var(--claude);
 }
 
+.wide .card.chatgpt {
+  padding-right: 28px;
+}
+
+.wide .card.claude {
+  padding-left: 28px;
+  border-left: 1px solid var(--line);
+}
+
+/* 협업은 위에서 아래로 이어집니다. 최종안 한 곳만 테두리로 강조합니다. */
+:not(.wide) > .cards .card + .card:not(.merged) {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.card.merged {
+  grid-column: 1 / -1;
+  padding: 6px 20px;
+  border: 1px solid var(--soft);
+  border-radius: 12px;
+}
+
+.card.waiting {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  color: var(--soft);
+}
+
+.card.waiting h3 {
+  font-size: 16px;
+  font-weight: 500;
+  color: inherit;
+}
+
 .card-head {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 56px;
+  gap: 10px;
+  min-height: 48px;
 }
 
 .card-head h3 {
-  font-size: 20px;
+  font-size: 18px;
   letter-spacing: -0.025em;
 }
 
@@ -647,8 +419,14 @@ kbd {
 
 .card-body {
   flex: 1;
-  max-width: 46em;
   padding: 4px 0;
+  font-size: 16px;
+  line-height: 1.65;
+}
+
+.card-body p {
+  font-size: inherit;
+  line-height: inherit;
 }
 
 .card-body > * + * {
@@ -670,6 +448,14 @@ kbd {
 .card-body :is(ul, ol) {
   margin-bottom: 0;
   padding-left: 1.3em;
+}
+
+.card-body ul {
+  list-style: disc;
+}
+
+.card-body ol {
+  list-style: decimal;
 }
 
 .card-body li + li {
@@ -730,68 +516,18 @@ kbd {
 
 /* 입력 */
 .composer {
-  margin: 0 var(--side) calc(16px + env(safe-area-inset-bottom));
-  padding: 10px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
+  width: calc(100% - 2 * var(--side));
+  max-width: var(--column);
+  margin: 0 auto calc(16px + env(safe-area-inset-bottom));
 }
 
-.composer:focus-within {
-  border-color: var(--soft);
-}
-
-.composer-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.chip {
-  display: flex;
-  align-items: center;
-  min-height: 38px;
-  padding: 0 8px 0 4px;
-  border: 1px solid var(--line);
-  border-radius: 19px;
-}
-
-.chip button {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 36px;
-  padding: 0 6px;
-  border: 0;
-  background: none;
-}
-
-.chip button:disabled {
-  opacity: 1;
-}
-
-.chip select {
-  min-height: 36px;
-  border: 0;
-  background: none;
-  color: var(--soft);
-  font-size: 14px;
-}
-
-.chip option {
-  background: var(--panel);
-  color: var(--ink);
-}
-
-.chip.off button {
-  opacity: 0.45;
-  text-decoration: line-through;
-}
-
-.chip.off select {
-  display: none;
+/* 글을 쓰는 동안에는 두꺼운 테두리 대신 얇은 선 하나만 밝힙니다. */
+.composer:has(textarea:focus) {
+  --focus-outline-width: 0;
 }
 
 .composer textarea {
+  font-size: 16px;
   display: block;
   width: 100%;
   max-height: 30dvh;
@@ -807,89 +543,26 @@ kbd {
   color: var(--soft);
 }
 
-.send {
-  width: 48px;
-  margin-left: auto;
-  justify-content: center;
-  padding: 0;
+/* 묻지 않을 AI는 흐리게 보입니다. */
+.chip [aria-pressed="false"] {
+  opacity: 0.5;
 }
 
-.files {
-  display: flex;
-  flex-wrap: wrap;
+.chip {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding-bottom: 10px;
-}
-
-.file {
-  display: flex;
-  align-items: center;
-  max-width: 240px;
-  padding-left: 10px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  font-size: 14px;
-}
-
-.file button {
-  display: flex;
-  padding: 8px;
-  border: 0;
-  background: none;
 }
 
 /* 검색 */
-dialog {
-  width: min(600px, calc(100vw - 28px));
-  margin-top: 12vh;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--panel);
-  color: inherit;
-}
-
-dialog::backdrop {
-  background: rgb(8 9 14 / 70%);
-}
-
-dialog input {
-  width: 100%;
-  padding: 16px 18px;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  outline: 0;
-  background: none;
-  font-size: 18px;
+.finder {
+  inset-inline: 0;
+  margin-inline: auto;
 }
 
 .results {
   max-height: 50dvh;
+  margin-top: 8px;
   overflow-y: auto;
-  padding: 6px;
-}
-
-.result {
-  min-width: 0;
-}
-
-.result > * {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.result small {
-  color: var(--soft);
-}
-
-@media (max-width: 1080px) {
-  .search span,
-  kbd {
-    display: none;
-  }
 }
 
 @media (max-width: 820px) {
@@ -899,7 +572,6 @@ dialog input {
 
   .narrow {
     display: inline-flex;
-    padding: 0 6px;
   }
 
   .sidebar {
@@ -916,63 +588,45 @@ dialog input {
     transform: none;
   }
 
-  .sidebar nav .remove {
-    opacity: 1;
-  }
-
   .shade {
     display: block;
     position: fixed;
     z-index: 15;
     inset: 0;
-    background: rgb(8 9 14 / 60%);
+    background: rgb(0 0 0 / 60%);
   }
 
   .heading {
-    gap: 8px;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+  }
+
+  .search kbd {
+    display: none;
+  }
+
+  /* 제목과 검색은 첫 줄, 방식과 사용량과 작업은 둘째 줄에 둡니다. */
+  .heading > :is(.narrow, .title, .search) {
+    order: -1;
   }
 
   .title {
+    flex-basis: calc(100% - 160px);
     font-size: 18px;
   }
 
-  .modes button {
-    padding: 0 13px;
-  }
-
-  .cards {
+  .wide .cards {
     grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
   }
 
-  .card.chatgpt:not(:last-child) {
+  .wide .card.chatgpt {
     padding-right: 0;
   }
 
-  .card.claude:not(:first-child) {
-    margin-top: 14px;
+  .wide .card.claude {
     padding: 10px 0 0;
     border-left: 0;
     border-top: 1px solid var(--line);
-  }
-
-  .composer-row {
-    gap: 6px;
-  }
-
-  .composer-row > .btn.plain {
-    padding: 0 6px;
-  }
-
-  .chip {
-    padding: 0 4px;
-    white-space: nowrap;
-  }
-
-  /* 좁은 화면에서는 화살표만 보입니다. */
-  .chip select {
-    width: 22px;
-    padding: 0;
-    font-size: 16px;
-    text-indent: 30px;
   }
 }

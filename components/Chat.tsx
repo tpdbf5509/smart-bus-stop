@@ -1,12 +1,18 @@
 "use client";
 
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { IconButton } from "@astryxdesign/core/IconButton";
+import { Kbd } from "@astryxdesign/core/Kbd";
+import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Menu as MenuIcon, Search, UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { Slot } from "@/lib/chat";
+import { STEPS, type Slot } from "@/lib/chat";
 import { PROVIDERS } from "@/lib/models";
 import { newId, type Mode, type Workspace } from "@/lib/workspace";
 import { AnswerCard } from "./AnswerCard";
 import { Composer } from "./Composer";
+import { Jobs, Usage } from "./Status";
 import { SearchDialog } from "./SearchDialog";
 import { Sidebar } from "./Sidebar";
 import { runningIn, useChats, type Access } from "./useChats";
@@ -59,7 +65,9 @@ export function Chat({
     setSidebar(false);
     setWs((w) => {
       const found = w.chats.find((c) => c.id === id);
-      return found ? { ...w, chatId: id, projectId: found.projectId } : w;
+      if (!found) return w;
+      const chats = w.chats.map((c) => (c.id === id ? { ...c, unseen: false } : c));
+      return { ...w, chats, chatId: id, projectId: found.projectId };
     });
   }
 
@@ -67,7 +75,6 @@ export function Chat({
     <div className="app">
       <Sidebar
         ws={ws}
-        subscription={subscription}
         open={sidebar}
         onClose={() => setSidebar(false)}
         onSelectProject={(projectId) => setWs((w) => ({ ...w, projectId, chatId: null }))}
@@ -95,19 +102,18 @@ export function Chat({
           setSidebar(false);
           setWs((w) => ({ ...w, chatId: null }));
         }}
-        onBudget={(p, dollars) => setWs((w) => ({ ...w, budget: { ...w.budget, [p]: dollars } }))}
       />
 
       <div className="work">
         <div className="heading">
-          <button
-            type="button"
-            className="btn plain narrow"
-            aria-label="대화 목록"
+          <IconButton
+            className="narrow"
+            variant="ghost"
+            size="lg"
+            label="대화 목록"
+            icon={<MenuIcon size={20} aria-hidden />}
             onClick={() => setSidebar(true)}
-          >
-            <MenuIcon size={20} aria-hidden />
-          </button>
+          />
           {chat ? (
             <input
               className="title"
@@ -125,41 +131,63 @@ export function Chat({
           ) : (
             <h1 className="title">새 대화</h1>
           )}
-          <div className="modes" role="group" aria-label="방식">
+          <SegmentedControl
+            label="방식"
+            size="lg"
+            value={ws.mode}
+            onChange={(mode) => setWs((w) => ({ ...w, mode: mode as Mode }))}
+          >
             {(Object.keys(MODES) as Mode[]).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                aria-pressed={ws.mode === mode}
-                onClick={() => setWs((w) => ({ ...w, mode }))}
-              >
-                {MODES[mode]}
-              </button>
+              <SegmentedControlItem key={mode} value={mode} label={MODES[mode]} />
             ))}
-          </div>
-          <button type="button" className="btn search" onClick={() => setSearching(true)}>
-            <Search size={17} aria-hidden />
-            <span>검색</span> <kbd>Ctrl+K</kbd>
-          </button>
+          </SegmentedControl>
+          <Usage
+            ws={ws}
+            subscription={subscription}
+            onBudget={(p, dollars) =>
+              setWs((w) => ({ ...w, budget: { ...w.budget, [p]: dollars } }))
+            }
+          />
+          <Jobs ws={ws} onSelect={selectChat} />
+          <Button
+            className="search"
+            size="lg"
+            label="검색"
+            icon={<Search size={17} aria-hidden />}
+            endContent={<Kbd keys="ctrl+k" />}
+            onClick={() => setSearching(true)}
+          />
         </div>
 
         {(notice || saveFailed) && (
-          <p className="notice" role="status">
-            {saveFailed
-              ? "대화를 이 브라우저에 저장하지 못했습니다. 저장 공간을 확인해 주세요."
-              : notice}
-          </p>
+          <Banner
+            container="section"
+            status={saveFailed ? "error" : "info"}
+            title={
+              saveFailed
+                ? "대화를 이 브라우저에 저장하지 못했습니다. 저장 공간을 확인해 주세요."
+                : notice
+            }
+          />
         )}
 
         <main className="turns">
           {chat &&
             turns.map((turn, i) => {
               const last = i === turns.length - 1;
-              const slots = SLOTS.filter((s) => turn.answers[s]);
+              const together = turn.kind === "collaborate";
+              const slots: Slot[] = SLOTS.filter((s) => turn.answers[s]);
+              // 비교만 두 열을 쓰고, 나머지는 가운데 한 열로 봅니다.
+              const wide = !together && slots.length > 1;
+              const going = last && busy;
               return (
-                <section key={turn.id} className="turn" ref={last ? lastTurn : undefined}>
+                <section
+                  key={turn.id}
+                  className={wide ? "turn wide" : "turn"}
+                  ref={last ? lastTurn : undefined}
+                >
                   <h2 className="prompt">
-                    <UserRound size={20} aria-hidden />
+                    <UserRound size={18} aria-hidden />
                     <span>
                       {turn.prompt}
                       {turn.attachments?.map((a, j) => (
@@ -167,19 +195,20 @@ export function Chat({
                       ))}
                     </span>
                   </h2>
-                  <div className={slots.length === 1 ? "cards single" : "cards"}>
-                    {slots.map((slot) => (
+                  <div className="cards">
+                    {(together && going ? STEPS : slots).map((slot) => (
                       <AnswerCard
                         key={slot}
                         slot={slot}
-                        answer={turn.answers[slot]!}
+                        step={together ? STEPS.indexOf(slot) + 1 : undefined}
+                        answer={turn.answers[slot]}
                         onRetry={
-                          last && !busy
-                            ? (model) => retry(chat.id, turn.id, slot, model)
-                            : undefined
+                          last && !busy ? () => retry(chat.id, turn.id, slot) : undefined
                         }
                         onForward={
-                          slot !== "merged" && !busy ? () => forward(turn, slot) : undefined
+                          !together && slot !== "merged" && !busy
+                            ? () => forward(turn, slot)
+                            : undefined
                         }
                       />
                     ))}

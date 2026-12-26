@@ -93,6 +93,14 @@ export function describeToolError(provider: Provider, detail: string): string {
 /** 두 도구가 보내는 JSON 한 줄입니다. */
 type Line = Record<string, any>;
 
+/** 읽고 쓴 토큰을 더합니다. Codex의 input_tokens에는 저장해 둔 몫이 이미 들어 있습니다. */
+function tokensIn(usage?: Record<string, number>): number | undefined {
+  if (!usage) return undefined;
+  const { input_tokens = 0, output_tokens = 0 } = usage;
+  const { cache_read_input_tokens = 0, cache_creation_input_tokens = 0 } = usage;
+  return input_tokens + output_tokens + cache_read_input_tokens + cache_creation_input_tokens;
+}
+
 /** Claude Code가 보낸 한 줄을 읽습니다. */
 export function readClaude(line: Line): ChatEvent | null {
   if (line.type === "system" && line.subtype === "init" && line.tools?.length) {
@@ -113,7 +121,7 @@ export function readClaude(line: Line): ChatEvent | null {
       : line.stop_reason === "refusal"
         ? "이 질문에는 답하지 않았습니다."
         : undefined;
-  return { type: "done", note };
+  return { type: "done", note, tokens: tokensIn(line.usage) };
 }
 
 /** Codex가 보낸 한 줄을 읽습니다. 답은 글자 단위가 아니라 한 번에 옵니다. */
@@ -127,7 +135,7 @@ export function readCodex(line: Line): ChatEvent | null {
         ? { type: "delta", text: `${line.item.text}\n\n` }
         : null;
     case "turn.completed":
-      return { type: "done" };
+      return { type: "done", tokens: tokensIn(line.usage) };
     case "turn.failed":
       return {
         type: "error",

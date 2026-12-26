@@ -2,21 +2,22 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
+  finalPrompt,
   historyFor,
   MAX_BODY_BYTES,
-  MERGER,
-  mergePrompt,
   questionOf,
   readEvents,
   reviewPrompt,
+  STEPS,
   TOO_LONG,
+  writerOf,
   type Answer,
   type Attachment,
   type Slot,
   type Turn,
 } from "@/lib/chat";
 import { otherProvider, PROVIDER_NAME, type Provider } from "@/lib/models";
-import { addCost, newId, saveWorkspace, type Workspace } from "@/lib/workspace";
+import { addUsage, newId, saveWorkspace, type Workspace } from "@/lib/workspace";
 
 const DISCONNECTED = "연결이 끊겨 답을 다 받지 못했습니다.";
 
@@ -68,10 +69,10 @@ export function useChats(initial: Workspace, access: Access, onUnauthorized: () 
     before: Turn[],
     turn: Turn,
     slot: Slot,
-    model: string,
     text?: string,
   ): Promise<Answer> {
-    const provider: Provider = slot === "merged" ? MERGER : slot;
+    const provider = writerOf(slot);
+    const model = ws.models[provider];
     let answer: Answer = { status: "streaming", text: "", model, note: undefined };
     const update = (change: Partial<Answer>) => {
       answer = { ...answer, ...change };
@@ -113,12 +114,13 @@ export function useChats(initial: Workspace, access: Access, onUnauthorized: () 
           note: data?.message ?? "서버에서 오류가 났습니다. 다시 시도해 주세요.",
         });
       }
+      setWs((w) => addUsage(w, provider, { calls: 1 }));
       for await (const event of readEvents(res.body)) {
         if (event.type === "delta") {
           update({ text: answer.text + event.text });
         } else if (event.type === "done") {
-          const { cost } = event;
-          if (cost) setWs((w) => addCost(w, provider, cost));
+          const { cost, tokens } = event;
+          setWs((w) => addUsage(w, provider, { cost, tokens }));
           return update({ status: "done", note: event.note });
         } else {
           return update({ status: "error", note: event.message });
@@ -134,27 +136,58 @@ export function useChats(initial: Workspace, access: Access, onUnauthorized: () 
     }
   }
 
-  async function merge(chatId: string, before: Turn[], turn: Turn) {
-    const text = mergePrompt(turn);
-    if (text) await receive(chatId, before, turn, "merged", ws.models[MERGER], text);
+  /** 협업을 from 단계부터 차례로 이어 갑니다. 한 단계라도 끝내지 못하면 멈춥니다. */
+  async function collaborate(chatId: string, before: Turn[], turn: Turn, from: Slot = "chatgpt") {
+    const first = STEPS.indexOf(from);
+    const answers: Turn["answers"] = Object.fromEntries(
+      STEPS.slice(0, first).map((slot) => [slot, turn.answers[slot]]),
+    );
+    setWs((w) => ({
+      ...w,
+      chats: w.chats.map((c) =>
+        c.id !== chatId
+          ? c
+          : { ...c, turns: c.turns.map((t) => (t.id === turn.id ? { ...t, answers } : t)) },
+      ),
+    }));
+    for (const slot of STEPS.slice(first)) {
+      const now = { ...turn, answers };
+      const text =
+        slot === "claude"
+          ? reviewPrompt(now, "chatgpt")
+          : slot === "merged"
+            ? finalPrompt(now)
+            : undefined;
+      if (text === null) return;
+      const answer = await receive(chatId, before, now, slot, text);
+      if (answer.status !== "done") return;
+      answers[slot] = answer;
+    }
   }
+
+  /** 답이 모두 끝났을 때 다른 대화를 보고 있으면 확인할 일로 남깁니다. */
+  const finish = (chatId: string) =>
+    setWs((w) => ({
+      ...w,
+      chats: w.chats.map((c) => (c.id === chatId && w.chatId !== chatId ? { ...c, unseen: true } : c)),
+    }));
 
   /** 새 질문을 대화 끝에 붙이고 답을 받습니다. */
   function ask(
     prompt: string,
     targets: Provider[],
-    extra: Pick<Turn, "sent" | "attachments"> = {},
+    extra: Pick<Turn, "sent" | "attachments" | "kind"> = {},
   ) {
     const current = ws.chats.find((c) => c.id === ws.chatId);
     const chatId = current?.id ?? newId();
     const before = current?.turns ?? [];
-    const collaborate = ws.mode === "collaborate" && targets.length === 2;
+    const together = extra.kind === "collaborate";
     const blank = (p: Provider): Answer => ({ status: "streaming", text: "", model: ws.models[p] });
     const turn: Turn = {
       id: newId(),
       prompt,
       ...extra,
-      answers: Object.fromEntries(targets.map((p) => [p, blank(p)])),
+      answers: Object.fromEntries((together ? [targets[0]] : targets).map((p) => [p, blank(p)])),
     };
     const updatedAt = Date.now();
     setWs((w) => ({
@@ -174,13 +207,11 @@ export function useChats(initial: Workspace, access: Access, onUnauthorized: () 
           ],
     }));
 
-    void Promise.all(
-      targets.map(async (p) => [p, await receive(chatId, before, turn, p, ws.models[p])] as const),
-    ).then((answers) => {
-      if (collaborate && answers.every(([, a]) => a.status === "done")) {
-        return merge(chatId, before, { ...turn, answers: Object.fromEntries(answers) });
-      }
-    });
+    void (
+      together
+        ? collaborate(chatId, before, turn)
+        : Promise.all(targets.map((p) => receive(chatId, before, turn, p)))
+    ).then(() => finish(chatId));
   }
 
   return {
@@ -188,23 +219,38 @@ export function useChats(initial: Workspace, access: Access, onUnauthorized: () 
     setWs,
     saveFailed,
     send(prompt: string, targets: Provider[], attachments: Attachment[]) {
-      ask(prompt, targets, attachments.length ? { attachments } : {});
+      ask(prompt, targets, {
+        ...(attachments.length ? { attachments } : {}),
+        ...(ws.mode === "collaborate" ? { kind: "collaborate" } : {}),
+      });
     },
     /** 한 AI의 답을 다른 AI에게 보내 의견을 묻습니다. */
     forward(turn: Turn, from: Provider) {
       const to = otherProvider(from);
       ask(`${PROVIDER_NAME[from]}의 답을 ${PROVIDER_NAME[to]}에게 보내 의견을 물었습니다`, [to], {
+        kind: "review",
         sent: reviewPrompt(turn, from),
         attachments: turn.attachments,
       });
     },
-    retry(chatId: string, turnId: string, slot: Slot, model?: string) {
+    /** 입력창에서 고른 모델로 다시 받습니다. 협업은 그 단계부터 끝까지 다시 합니다. */
+    retry(chatId: string, turnId: string, slot: Slot) {
       const turns = ws.chats.find((c) => c.id === chatId)?.turns ?? [];
       const i = turns.findIndex((t) => t.id === turnId);
       if (i < 0) return;
       const before = turns.slice(0, i);
-      if (slot === "merged") void merge(chatId, before, turns[i]);
-      else void receive(chatId, before, turns[i], slot, model ?? ws.models[slot]);
+      const turn = turns[i];
+      const again =
+        turn.kind === "collaborate"
+          ? collaborate(chatId, before, turn, slot)
+          : receive(
+              chatId,
+              before,
+              turn,
+              slot,
+              (slot === "merged" && finalPrompt(turn)) || undefined,
+            );
+      void again.then(() => finish(chatId));
     },
     stop(chatId: string) {
       aborts.current.forEach((a, key) => key.startsWith(`${chatId}:`) && a.abort());

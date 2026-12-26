@@ -9,7 +9,12 @@ export function sampleWorkspace(): Workspace {
     projects: [project],
     projectId: project.id,
     chatId: "sample-chat",
-    usage: { ...base.usage, cost: { chatgpt: 4.2, claude: 5.8 } },
+    usage: {
+      ...base.usage,
+      cost: { chatgpt: 4.2, claude: 5.8 },
+      calls: { chatgpt: 38, claude: 41 },
+      tokens: { chatgpt: 210_000, claude: 184_000 },
+    },
     chats: [
       {
         id: "sample-chat",

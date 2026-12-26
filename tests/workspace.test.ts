@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { estimateCost } from "../lib/models";
 import { sampleWorkspace } from "../lib/sample";
-import { addCost, restore, searchChats } from "../lib/workspace";
+import { addUsage, emptyWorkspace, jobsIn, restore, searchChats, type Workspace } from "../lib/workspace";
 
 it("요금을 추정한다", () => {
   expect(estimateCost("chatgpt", "gpt-6.2-sol", { input: 1e5, output: 1e5 })).toBeCloseTo(1.2);
@@ -18,9 +18,34 @@ it("요금을 추정한다", () => {
 });
 
 it("달이 바뀌면 사용량을 0부터 센다", () => {
-  const ws = { ...sampleWorkspace(), usage: { month: "2026-11", cost: { chatgpt: 3, claude: 4 } } };
-  expect(addCost(ws, "claude", 1, "2026-11").usage.cost).toEqual({ chatgpt: 3, claude: 5 });
-  expect(addCost(ws, "claude", 1, "2026-12").usage.cost).toEqual({ chatgpt: 0, claude: 1 });
+  const ws = addUsage(emptyWorkspace(), "claude", { cost: 4, calls: 1, tokens: 10 }, "2026-11");
+  const same = addUsage(ws, "claude", { calls: 1 }, "2026-11").usage;
+  expect([same.cost.claude, same.calls.claude, same.tokens.claude]).toEqual([4, 2, 10]);
+  const next = addUsage(ws, "claude", { calls: 1 }, "2026-12").usage;
+  expect([next.cost.claude, next.calls.claude, next.tokens.claude]).toEqual([0, 1, 0]);
+});
+
+it("횟수를 세기 전에 저장한 사용량도 연다", () => {
+  const old = { ...emptyWorkspace(), usage: { month: "2026-12", cost: { chatgpt: 1, claude: 2 } } };
+  const { usage } = restore(old as Workspace);
+  expect(usage.cost.claude).toBe(2);
+  expect(usage.calls.claude).toBe(0);
+});
+
+it("작업 목록에 응답 중, 검토 중, 확인 필요를 나눠 담는다", () => {
+  const state = (change: (ws: Workspace) => void) => {
+    const ws = sampleWorkspace();
+    change(ws);
+    return jobsIn(ws)[0]?.state;
+  };
+  const review = (kind?: "collaborate") => (ws: Workspace) => {
+    ws.chats[0].turns[0].kind = kind;
+    ws.chats[0].turns[0].answers.claude!.status = "streaming";
+  };
+  expect(state(() => {})).toBeUndefined();
+  expect(state(review())).toBe("응답 중");
+  expect(state(review("collaborate"))).toBe("다른 AI 검토 중");
+  expect(state((ws) => (ws.chats[0].unseen = true))).toBe("내 확인 필요");
 });
 
 it("받다가 닫은 답은 멈춘 답으로 되살린다", () => {
