@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import OpenAI from "openai";
 import type { ChatEvent, ChatRequest } from "./chat";
-import { PROVIDER_NAME, type Provider } from "./models";
+import { estimateCost, PROVIDER_NAME, type Provider } from "./models";
 
 const MAX_OUTPUT_TOKENS = 32_000;
 const TRUNCATED = "답이 길어 중간에 끊겼습니다.";
@@ -17,13 +17,28 @@ async function* streamChatGPT(req: ChatRequest, signal: AbortSignal): AsyncGener
   const stream = await client.responses.create(
     {
       model: req.model,
-      input: req.messages,
+      input: req.messages.map((m) => ({
+        role: m.role,
+        content: m.images?.length
+          ? [
+              ...m.images.map((i) => ({
+                type: "input_image" as const,
+                detail: "auto" as const,
+                image_url: `data:${i.mediaType};base64,${i.data}`,
+              })),
+              { type: "input_text" as const, text: m.content },
+            ]
+          : m.content,
+      })),
       max_output_tokens: MAX_OUTPUT_TOKENS,
       store: false,
       stream: true,
     },
     { signal },
   );
+  const cost = (usage?: OpenAI.Responses.ResponseUsage | null) =>
+    usage &&
+    estimateCost("chatgpt", req.model, { input: usage.input_tokens, output: usage.output_tokens });
   for await (const event of stream) {
     switch (event.type) {
       case "response.output_text.delta":
@@ -31,11 +46,12 @@ async function* streamChatGPT(req: ChatRequest, signal: AbortSignal): AsyncGener
         yield { type: "delta", text: event.delta };
         break;
       case "response.completed":
-        yield { type: "done" };
+        yield { type: "done", cost: cost(event.response.usage) ?? undefined };
         return;
       case "response.incomplete":
         yield {
           type: "done",
+          cost: cost(event.response.usage) ?? undefined,
           note:
             event.response.incomplete_details?.reason === "max_output_tokens" ? TRUNCATED : REFUSED,
         };
@@ -60,7 +76,16 @@ async function* streamClaude(req: ChatRequest, signal: AbortSignal): AsyncGenera
       model: req.model,
       max_tokens: MAX_OUTPUT_TOKENS,
       cache_control: { type: "ephemeral" },
-      messages: req.messages,
+      messages: req.messages.map((m) => ({
+        role: m.role,
+        content: [
+          ...(m.images ?? []).map((i) => ({
+            type: "image" as const,
+            source: { type: "base64" as const, media_type: i.mediaType, data: i.data },
+          })),
+          { type: "text" as const, text: m.content },
+        ],
+      })),
       ...fallback,
     },
     { signal },
@@ -70,10 +95,18 @@ async function* streamClaude(req: ChatRequest, signal: AbortSignal): AsyncGenera
       yield { type: "delta", text: event.delta.text };
     }
   }
-  const { stop_reason } = await stream.finalMessage();
-  if (stop_reason === "max_tokens") yield { type: "done", note: TRUNCATED };
-  else if (stop_reason === "refusal") yield { type: "done", note: REFUSED };
-  else yield { type: "done" };
+  const { stop_reason, usage } = await stream.finalMessage();
+  yield {
+    type: "done",
+    note:
+      stop_reason === "max_tokens" ? TRUNCATED : stop_reason === "refusal" ? REFUSED : undefined,
+    cost: estimateCost("claude", req.model, {
+      input: usage.input_tokens,
+      output: usage.output_tokens,
+      cacheRead: usage.cache_read_input_tokens ?? 0,
+      cacheWrite: usage.cache_creation_input_tokens ?? 0,
+    }),
+  };
 }
 
 export function streamAnswer(req: ChatRequest, signal: AbortSignal): AsyncGenerator<ChatEvent> {

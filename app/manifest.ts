@@ -4,10 +4,15 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "all ai",
     short_name: "all ai",
+    lang: "ko",
     start_url: "/",
     display: "standalone",
-    background_color: "#f1f4f2",
-    theme_color: "#f1f4f2",
-    icons: [{ src: "/apple-icon", sizes: "180x180", type: "image/png" }],
+    background_color: "#0f111a",
+    theme_color: "#0f111a",
+    icons: [192, 512].map((n) => ({
+      src: `/icon-${n}.png`,
+      sizes: `${n}x${n}`,
+      type: "image/png",
+    })),
   };
 }
