@@ -152,22 +152,6 @@ export function Chat({
         )}
 
         <main className="turns">
-          {turns.length === 0 && (
-            <p className="empty">
-              {ws.mode === "compare" ? (
-                <>
-                  한 번 물으면
-                  <br />두 답을 나란히 봅니다
-                </>
-              ) : (
-                <>
-                  두 AI가 답한 뒤
-                  <br />
-                  ChatGPT가 하나로 정리합니다
-                </>
-              )}
-            </p>
-          )}
           {chat &&
             turns.map((turn, i) => {
               const last = i === turns.length - 1;
