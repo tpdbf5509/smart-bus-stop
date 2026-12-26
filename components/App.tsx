@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { PROVIDER_NAME, type Provider } from "@/lib/models";
 import { sampleWorkspace } from "@/lib/sample";
 import { restoreTheme } from "@/lib/theme";
 import { emptyWorkspace, loadWorkspace, type Workspace } from "@/lib/workspace";
@@ -13,7 +12,15 @@ const KEY = "all-ai:password";
 type State =
   | { view: "loading" }
   | { view: "login"; message?: string }
-  | { view: "chat"; password: string; preview: boolean; workspace: Workspace; notice?: string };
+  | {
+      view: "chat";
+      password: string;
+      preview: boolean;
+      canSave: boolean;
+      subscription: boolean;
+      workspace: Workspace;
+      notice?: string;
+    };
 
 export function App() {
   const [state, setState] = useState<State>({ view: "loading" });
@@ -34,6 +41,8 @@ export function App() {
         view: "chat",
         password: "",
         preview: true,
+        canSave: false,
+        subscription: false,
         workspace: sampleWorkspace(),
         notice: "미리보기입니다. 대화와 사용량은 예시이고, API 키를 연결하면 실제로 답합니다.",
       });
@@ -45,16 +54,24 @@ export function App() {
       return;
     }
     localStorage.setItem(KEY, password);
-    const { missing } = (await res.json()) as { missing: Provider[] };
-    const workspace = await loadWorkspace().catch(emptyWorkspace);
+    const { subscription, notice } = (await res.json()) as {
+      subscription: boolean;
+      notice?: string;
+    };
+    // 열지 못한 대화를 빈 화면으로 덮어쓰지 않도록 이때는 저장하지 않습니다.
+    const saved = await loadWorkspace().catch(() => null);
+    // 코드 수정은 구독으로 켰을 때만 됩니다.
+    if (saved?.mode === "code" && !subscription) saved.mode = "talk";
     setState({
       view: "chat",
       password,
       preview: false,
-      workspace,
-      notice: missing.length
-        ? `${missing.map((p) => PROVIDER_NAME[p]).join(", ")} API 키가 아직 없습니다.`
-        : undefined,
+      canSave: saved !== null,
+      subscription,
+      workspace: saved ?? emptyWorkspace(),
+      notice: saved
+        ? notice
+        : "저장된 대화를 열지 못했습니다. 새로고침해 주세요. 지금 나누는 대화는 저장되지 않습니다.",
     });
   }, []);
 
@@ -68,7 +85,8 @@ export function App() {
   return (
     <Chat
       initial={state.workspace}
-      access={{ password: state.password, preview: state.preview }}
+      access={{ password: state.password, preview: state.preview, canSave: state.canSave }}
+      subscription={state.subscription}
       notice={state.notice}
       onUnauthorized={() => {
         localStorage.removeItem(KEY);

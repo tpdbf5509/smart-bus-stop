@@ -1,63 +1,63 @@
 "use client";
 
+import { Button } from "@astryxdesign/core/Button";
+import { Popover } from "@astryxdesign/core/Popover";
 import { ChevronDown } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 /** 버튼을 누르면 열리는 목록입니다. 바깥을 누르거나 Esc를 누르면 닫힙니다. */
 export function Menu({
   label,
+  icon,
   children,
-  className = "",
-  ariaLabel,
-  arrow = true,
-  align = "left",
-  disabled,
+  className,
+  placement = "below",
+  arrow,
+  quiet = !arrow,
+  width = 264,
+  name = label,
+  after,
+  onOpen,
 }: {
-  label: ReactNode;
+  label: string;
+  icon?: ReactNode;
   children: (close: () => void) => ReactNode;
   className?: string;
-  ariaLabel?: string;
+  placement?: "above" | "below";
+  /** 버튼 끝에 화살표를 보여 줍니다. */
   arrow?: boolean;
-  align?: "left" | "right";
-  disabled?: boolean;
+  /** 버튼에 바탕색을 넣지 않습니다. */
+  quiet?: boolean;
+  width?: number;
+  /** 열린 창의 이름입니다. 없으면 버튼 이름을 씁니다. */
+  name?: string;
+  /** 버튼 이름 뒤에 붙는 값입니다. */
+  after?: ReactNode;
+  onOpen?: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const outside = (e: PointerEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const escape = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      setOpen(false);
-      button.current?.focus();
-    };
-    document.addEventListener("pointerdown", outside);
-    document.addEventListener("keydown", escape);
-    return () => {
-      document.removeEventListener("pointerdown", outside);
-      document.removeEventListener("keydown", escape);
-    };
-  }, [open]);
-
   return (
-    <div className="menu" ref={root}>
-      <button
-        type="button"
-        ref={button}
-        className={`btn ${className}`}
-        aria-expanded={open}
-        aria-label={ariaLabel}
-        disabled={disabled}
-        onClick={() => setOpen(!open)}
-      >
-        {label}
-        {arrow && <ChevronDown size={16} aria-hidden />}
-      </button>
-      {open && <div className={`panel ${align}`}>{children(() => setOpen(false))}</div>}
-    </div>
+    <Popover
+      isOpen={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) onOpen?.();
+      }}
+      placement={placement}
+      label={name}
+      width={width}
+      padding={1}
+      className="panel"
+      content={children(() => setOpen(false))}
+    >
+      <Button
+        className={className}
+        variant={quiet ? "ghost" : "secondary"}
+        size="lg"
+        label={label}
+        icon={icon}
+        endContent={after ?? (arrow && <ChevronDown size={16} aria-hidden />)}
+      />
+    </Popover>
   );
 }

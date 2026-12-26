@@ -1,6 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Dialog } from "@astryxdesign/core/Dialog";
+import { List, ListItem } from "@astryxdesign/core/List";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { Search } from "lucide-react";
+import { useState } from "react";
 import { searchChats, type Workspace } from "@/lib/workspace";
 
 export function SearchDialog({
@@ -13,45 +17,46 @@ export function SearchDialog({
   onSelect: (chatId: string) => void;
 }) {
   const [query, setQuery] = useState("");
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => dialog.current?.showModal(), []);
-
   const results = searchChats(ws, query);
   return (
-    <dialog
-      ref={dialog}
+    <Dialog
+      isOpen
+      onOpenChange={(open) => !open && onClose()}
       aria-label="대화 검색"
-      onClose={onClose}
-      onClick={(e) => e.target === dialog.current && onClose()}
+      width={600}
+      className="finder"
+      position={{ top: "12vh" }}
+      padding={3}
     >
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (results[0]) onSelect(results[0].chat.id);
-        }}
-      >
-        <input
-          autoFocus
-          aria-label="검색어"
-          placeholder="모든 프로젝트의 대화 검색"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-      </form>
+      <TextInput
+        label="검색어"
+        isLabelHidden
+        hasAutoFocus
+        size="lg"
+        startIcon={<Search size={18} aria-hidden />}
+        placeholder="모든 프로젝트의 대화 검색"
+        value={query}
+        onChange={setQuery}
+        onEnter={() => results[0] && onSelect(results[0].chat.id)}
+      />
       <div className="results">
-        {results.map(({ chat, excerpt }) => (
-          <button key={chat.id} type="button" className="item" onClick={() => onSelect(chat.id)}>
-            <span className="result">
-              <span>{chat.title}</span>
-              <small>
-                {ws.projects.find((p) => p.id === chat.projectId)?.name}
-                {excerpt && excerpt !== chat.title && ` · ${excerpt}`}
-              </small>
-            </span>
-          </button>
-        ))}
+        <List>
+          {results.map(({ chat, excerpt }) => (
+            <ListItem
+              key={chat.id}
+              label={<span className="clip">{chat.title}</span>}
+              description={
+                <span className="clip">
+                  {ws.projects.find((p) => p.id === chat.projectId)?.name}
+                  {excerpt && excerpt !== chat.title && ` · ${excerpt}`}
+                </span>
+              }
+              onClick={() => onSelect(chat.id)}
+            />
+          ))}
+        </List>
         {results.length === 0 && <p className="hint">찾는 대화가 없습니다</p>}
       </div>
-    </dialog>
+    </Dialog>
   );
 }

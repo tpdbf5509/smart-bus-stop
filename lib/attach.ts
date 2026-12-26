@@ -6,16 +6,19 @@ const MAX_SIDE = 1280;
 export const MAX_ATTACHMENTS = 5;
 
 /** 이미지는 요청 크기에 맞게 줄이고, 나머지는 글로 읽습니다. */
-export async function readAttachment(file: File): Promise<Attachment> {
-  if (file.type.startsWith("image/")) return readImage(file);
+export async function readAttachment(file: File): Promise<Attachment[]> {
+  if (file.type.startsWith("image/")) return [await readImage(file)];
+  if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) {
+    return (await import("./pdf")).readPdf(file);
+  }
   if (file.size > MAX_TEXT_BYTES)
     throw new Error(`${file.name}: 200KB가 넘는 파일은 넣을 수 없습니다.`);
   const text = await file.text();
-  if (text.includes("\0") || text.includes("\uFFFD") || file.type === "application/pdf") {
-    throw new Error(`${file.name}: 이미지와 글 파일만 넣을 수 있습니다.`);
+  if (text.includes("\0") || text.includes("\uFFFD")) {
+    throw new Error(`${file.name}: 이미지, PDF, 글 파일만 넣을 수 있습니다.`);
   }
   if (!text.trim()) throw new Error(`${file.name}: 빈 파일입니다.`);
-  return { kind: "text", name: file.name, text };
+  return [{ kind: "text", name: file.name, text }];
 }
 
 async function readImage(file: File): Promise<Attachment> {

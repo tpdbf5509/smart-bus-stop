@@ -21,3 +21,12 @@ it("맞는 비밀번호만 통과시킨다", () => {
   expect(checkPassword(req("틀린-비밀번호"))?.status).toBe(401);
   expect(checkPassword(req("한글도-되는-긴-비밀번호"))).toBeNull();
 });
+
+it("내 컴퓨터에서 켜면 비밀번호 없이 쓰되 다른 사이트의 요청은 막는다", () => {
+  vi.stubEnv("ALL_AI_LOCAL", "1");
+  const local = (headers: Record<string, string>) =>
+    checkPassword(new Request("http://x", { headers }))?.status;
+  expect(local({ host: "localhost:3210", "x-app-password": "" })).toBeUndefined();
+  expect(local({ host: "localhost:3210" })).toBe(403);
+  expect(local({ host: "evil.example:3210", "x-app-password": "" })).toBe(403);
+});

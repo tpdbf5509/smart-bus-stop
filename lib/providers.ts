@@ -1,6 +1,8 @@
 import Anthropic from "@anthropic-ai/sdk";
 import OpenAI from "openai";
 import type { ChatEvent, ChatRequest } from "./chat";
+import { streamFromTool } from "./cli";
+import { baseGuide, withGuide } from "./guide";
 import { estimateCost, PROVIDER_NAME, type Provider } from "./models";
 
 const MAX_OUTPUT_TOKENS = 32_000;
@@ -30,6 +32,8 @@ async function* streamChatGPT(req: ChatRequest, signal: AbortSignal): AsyncGener
             ]
           : m.content,
       })),
+      instructions: withGuide(baseGuide({ readOnly: true }), req.guide),
+      reasoning: { effort: req.effort },
       max_output_tokens: MAX_OUTPUT_TOKENS,
       store: false,
       stream: true,
@@ -46,12 +50,17 @@ async function* streamChatGPT(req: ChatRequest, signal: AbortSignal): AsyncGener
         yield { type: "delta", text: event.delta };
         break;
       case "response.completed":
-        yield { type: "done", cost: cost(event.response.usage) ?? undefined };
+        yield {
+          type: "done",
+          cost: cost(event.response.usage) ?? undefined,
+          tokens: event.response.usage?.total_tokens,
+        };
         return;
       case "response.incomplete":
         yield {
           type: "done",
           cost: cost(event.response.usage) ?? undefined,
+          tokens: event.response.usage?.total_tokens,
           note:
             event.response.incomplete_details?.reason === "max_output_tokens" ? TRUNCATED : REFUSED,
         };
@@ -75,6 +84,8 @@ async function* streamClaude(req: ChatRequest, signal: AbortSignal): AsyncGenera
     {
       model: req.model,
       max_tokens: MAX_OUTPUT_TOKENS,
+      system: withGuide(baseGuide({ readOnly: true }), req.guide),
+      output_config: { effort: req.effort },
       cache_control: { type: "ephemeral" },
       messages: req.messages.map((m) => ({
         role: m.role,
@@ -106,10 +117,20 @@ async function* streamClaude(req: ChatRequest, signal: AbortSignal): AsyncGenera
       cacheRead: usage.cache_read_input_tokens ?? 0,
       cacheWrite: usage.cache_creation_input_tokens ?? 0,
     }),
+    tokens:
+      usage.input_tokens +
+      usage.output_tokens +
+      (usage.cache_read_input_tokens ?? 0) +
+      (usage.cache_creation_input_tokens ?? 0),
   };
 }
 
+/** 내 컴퓨터에서 구독으로 쓰는 중인지 봅니다. 인터넷에 올린 앱에서는 켜지지 않습니다. */
+export const usesSubscription = () =>
+  process.env.ALL_AI_LOCAL === "1" && process.env.ALL_AI_SOURCE === "subscription";
+
 export function streamAnswer(req: ChatRequest, signal: AbortSignal): AsyncGenerator<ChatEvent> {
+  if (usesSubscription()) return streamFromTool(req, signal);
   return req.provider === "chatgpt" ? streamChatGPT(req, signal) : streamClaude(req, signal);
 }
 

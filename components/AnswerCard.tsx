@@ -1,48 +1,74 @@
 "use client";
 
-import { ArrowRightLeft, Copy, RotateCcw, Sparkles } from "lucide-react";
-import { memo, useState } from "react";
-import Markdown from "react-markdown";
-import remarkGfm from "remark-gfm";
-import type { Answer, Slot } from "@/lib/chat";
-import { modelLabel, MODELS, otherProvider, PROVIDER_NAME } from "@/lib/models";
-import { Menu } from "./Menu";
+import { Button } from "@astryxdesign/core/Button";
+import { ArrowRightLeft, Copy, RotateCcw } from "lucide-react";
+import { useState } from "react";
+import type { Decision } from "@/lib/approve";
+import { type Answer, type Slot } from "@/lib/chat";
+import {
+  EFFORT_LABEL,
+  isKnownModel,
+  modelLabel,
+  otherProvider,
+  PROVIDER_NAME,
+  PROVIDERS,
+  type Provider,
+} from "@/lib/models";
 import { ProviderIcon } from "./ProviderIcon";
+import { Edits, Files } from "./Results";
+import { Runs } from "./Runs";
+import { Text } from "./Text";
+import { Thinking, timeText } from "./Thinking";
 
-const Text = memo(function Text({ children }: { children: string }) {
-  return (
-    <Markdown
-      remarkPlugins={[remarkGfm]}
-      // 답 속 이미지는 외부 주소로 요청을 보내므로 불러오지 않습니다.
-      disallowedElements={["img"]}
-      components={{
-        a: ({ node: _, ...props }) => <a {...props} target="_blank" rel="noreferrer" />,
-      }}
-    >
-      {children}
-    </Markdown>
-  );
-});
+const count = new Intl.NumberFormat("ko-KR", { notation: "compact" });
 
 export function AnswerCard({
   slot,
+  step,
+  title,
   answer,
+  next,
+  onDecide,
   onRetry,
   onForward,
 }: {
   slot: Slot;
-  answer: Answer;
+  /** 검토에서 몇 번째 단계인지 나타냅니다. */
+  step?: number;
+  /** 없으면 AI 이름을 씁니다. */
+  title?: string;
+  /** 없으면 아직 차례가 오지 않은 단계입니다. */
+  answer?: Answer;
+  /** 아직 차례가 오지 않았을 때 답할 AI입니다. */
+  next: Provider;
+  onDecide: (id: string, answer: Decision) => void;
   /** 마지막 질문의 답에만 있습니다. */
-  onRetry?: (model?: string) => void;
+  onRetry?: () => void;
   onForward?: () => void;
 }) {
   const [copied, setCopied] = useState("복사");
-  const streaming = answer.status === "streaming";
-  const title = slot === "merged" ? "함께 정리한 답" : PROVIDER_NAME[slot];
+  const writer = PROVIDERS.find((p) => answer && isKnownModel(p, answer.model)) ?? next;
+  const name = PROVIDER_NAME[writer];
+  const heading = `${step ? `${step}. ` : ""}${title ?? name}`;
+
+  if (!answer) {
+    return (
+      <article className="card waiting" aria-label={title}>
+        <h3>{heading}</h3>
+        <span className="model">{name} 차례를 기다립니다</span>
+      </article>
+    );
+  }
+  const { status, text, note, tokens, seconds, files, edits, runs } = answer;
+  const streaming = status === "streaming";
+  const spent = [
+    tokens && `토큰 ${count.format(tokens)}`,
+    seconds !== undefined && timeText(seconds),
+  ].filter(Boolean);
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(answer.text);
+      await navigator.clipboard.writeText(text);
       setCopied("복사했습니다");
     } catch {
       setCopied("복사하지 못했습니다");
@@ -51,76 +77,51 @@ export function AnswerCard({
   }
 
   return (
-    <article className={`card ${slot}`} aria-label={title} aria-busy={streaming}>
+    <article
+      className={slot === "merged" ? "card merged" : `card ${writer}`}
+      aria-label={title ? `${name} ${title}` : name}
+      aria-busy={streaming}
+    >
       <div className="card-head">
-        {slot === "merged" ? (
-          <Sparkles className="accent" size={24} aria-hidden />
-        ) : (
-          <ProviderIcon provider={slot} size={28} />
-        )}
-        <h3>{title}</h3>
-        {slot !== "merged" && onRetry && !streaming ? (
-          <Menu
-            align="right"
-            label={modelLabel(slot, answer.model)}
-            ariaLabel={`${title} 다른 모델로 다시 받기`}
-          >
-            {(close) => (
-              <>
-                <p className="hint">고른 모델로 이 답을 다시 받습니다</p>
-                {MODELS[slot].map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    className="item"
-                    onClick={() => {
-                      close();
-                      onRetry(m.id);
-                    }}
-                  >
-                    {m.label}
-                  </button>
-                ))}
-              </>
-            )}
-          </Menu>
-        ) : (
-          <span className="model">
-            {modelLabel(slot === "merged" ? "claude" : slot, answer.model)}
-          </span>
-        )}
+        <ProviderIcon provider={writer} size={22} />
+        <h3>{heading}</h3>
+        <span className="model">
+          {modelLabel(writer, answer.model)}
+          {answer.effort && ` · 노력 ${EFFORT_LABEL[answer.effort]}`}
+        </span>
       </div>
 
+      <Thinking answer={answer} />
+      {edits && <Edits edits={edits} />}
+      {runs && <Runs runs={runs} streaming={streaming} onDecide={onDecide} />}
       <div className="card-body">
-        {answer.text && <Text>{answer.text}</Text>}
-        {streaming && !answer.text && <p className="note">생각하는 중입니다</p>}
-        {answer.note && (
-          <p className={answer.status === "error" ? "note error" : "note"} role="status">
-            {answer.note}
+        {text && <Text>{text}</Text>}
+        {note && (
+          <p className={status === "error" ? "note error" : "note"} role="status">
+            {note}
           </p>
         )}
       </div>
+      {files && <Files files={files} />}
 
       {!streaming && (
         <div className="card-actions">
-          {answer.text && (
-            <button type="button" className="btn" onClick={copy}>
-              <Copy size={17} aria-hidden />
-              {copied}
-            </button>
+          {text && <Button label={copied} icon={<Copy size={16} aria-hidden />} onClick={copy} />}
+          {text && onForward && (
+            <Button
+              label={`${PROVIDER_NAME[otherProvider(writer)]}에게 보내기`}
+              icon={<ArrowRightLeft size={16} aria-hidden />}
+              onClick={onForward}
+            />
           )}
-          {answer.text && slot !== "merged" && onForward && (
-            <button type="button" className="btn" onClick={onForward}>
-              <ArrowRightLeft size={17} aria-hidden />
-              {PROVIDER_NAME[otherProvider(slot)]}에게 보내기
-            </button>
+          {onRetry && (
+            <Button
+              label="다시 받기"
+              icon={<RotateCcw size={16} aria-hidden />}
+              onClick={onRetry}
+            />
           )}
-          {onRetry && (slot === "merged" || answer.status !== "done") && (
-            <button type="button" className="btn" onClick={() => onRetry()}>
-              <RotateCcw size={17} aria-hidden />
-              다시 받기
-            </button>
-          )}
+          {spent.length > 0 && <span className="spent">{spent.join(" · ")}</span>}
         </div>
       )}
     </article>
