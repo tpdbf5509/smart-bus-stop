@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { checkFolder, diffLines, inside, runFolderTool } from "../lib/folder";
+import { checkFolder, diffLines, inside, readGuides, runFolderTool, writeGuide } from "../lib/folder";
 
 let top: string;
 let root: string;
@@ -50,4 +50,9 @@ it("달라진 줄만 앞뒤 두 줄과 함께 뽑는다", () => {
     line: 2,
     lines: [" 2", " 3", "-4", "+X", " 5", " 6"],
   });
+});
+
+it("폴더의 지침서를 읽고 저장한다", async () => {
+  await writeGuide(root, "CLAUDE.md", "짧게");
+  expect(await readGuides(root)).toEqual({ "CLAUDE.md": "짧게", "AGENTS.md": "" });
 });

@@ -393,6 +393,92 @@ textarea {
   border-radius: 8px;
 }
 
+.runs {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0 14px;
+  font-size: 14px;
+}
+
+.runs :is(.run, summary) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--soft);
+}
+
+.runs summary {
+  cursor: pointer;
+}
+
+.runs b {
+  font-weight: 400;
+}
+
+.runs :is(.run, summary) > :is(code, a, b) {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.runs svg,
+.runs :is(.run, summary) > span {
+  flex: none;
+}
+
+.runs code,
+.runs pre,
+.guide pre {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 13px;
+  letter-spacing: 0;
+}
+
+.runs pre,
+.guide pre {
+  max-height: 260px;
+  margin: 8px 0;
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  white-space: pre-wrap;
+}
+
+/* 답을 기다리는 물음입니다. 이 화면에서 가장 먼저 봐야 합니다. */
+.ask {
+  padding: 14px 16px 6px;
+  border: 1px solid var(--soft);
+  border-radius: 12px;
+}
+
+.ask h4 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.guide-button {
+  width: 100%;
+  justify-content: flex-start;
+}
+
+.guide-fields {
+  display: grid;
+  gap: 16px;
+  max-height: 62dvh;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.guide-fields summary {
+  color: var(--soft);
+  cursor: pointer;
+  font-size: 14px;
+}
+
 .edits {
   margin: 6px 0 14px;
   font-size: 14px;

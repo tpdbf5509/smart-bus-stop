@@ -7,6 +7,8 @@ export type Project = {
   name: string;
   /** 코드 수정을 맡길 내 컴퓨터의 폴더입니다. */
   folder?: string;
+  /** 이 프로젝트에서만 쓰는 지침서입니다. */
+  guide?: string;
 };
 export type Chat = {
   id: string;
@@ -29,6 +31,10 @@ export type Workspace = {
   mode: Mode;
   models: Record<Provider, string>;
   efforts: Efforts;
+  /** 모든 대화에 쓰는 지침서입니다. */
+  guide: string;
+  /** 웹 검색과 링크 열기를 켰는지 나타냅니다. */
+  web: boolean;
   /** 한 달 예산과 이번 달 추정 요금입니다. 단위는 달러입니다. */
   budget: Record<Provider, number>;
   usage: Usage;
@@ -65,6 +71,8 @@ export function emptyWorkspace(): Workspace {
     limits: {},
     models: { chatgpt: MODELS.chatgpt[0].id, claude: MODELS.claude[0].id },
     efforts: {},
+    guide: "",
+    web: true,
     budget: { chatgpt: 10, claude: 10 },
     usage: noUsage(thisMonth()),
   };
@@ -81,6 +89,8 @@ export function restore(saved: Workspace): Workspace {
     roles: saved.roles ?? emptyWorkspace().roles,
     limits: saved.limits ?? {},
     efforts: saved.efforts ?? {},
+    guide: saved.guide ?? "",
+    web: saved.web ?? true,
     models,
     // 예전에 저장한 값에는 횟수와 토큰이 없습니다.
     usage: { ...noUsage(saved.usage.month), ...saved.usage },
@@ -133,6 +143,9 @@ export function jobsIn(ws: Workspace): Job[] {
     for (const { kind, folder, answers } of chat.turns) {
       const slot = Object.keys(answers).find((s) => answers[s as Slot]?.status === "streaming");
       if (!slot) continue;
+      if (answers[slot as Slot]?.runs?.some((run) => run.state === "asking")) {
+        return [{ chat, state: "내 확인 필요" }];
+      }
       const reviewing = kind === "review" || (kind === "check" && slot === "claude");
       const state = reviewing
         ? "다른 AI 검토 중"

@@ -2,14 +2,9 @@
 
 import { Button } from "@astryxdesign/core/Button";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
-import {
-  SideNav,
-  SideNavHeading,
-  SideNavItem,
-  SideNavSection,
-} from "@astryxdesign/core/SideNav";
+import { SideNav, SideNavHeading, SideNavItem, SideNavSection } from "@astryxdesign/core/SideNav";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { Box, MessageSquare, Plus, Settings, Trash2 } from "lucide-react";
+import { BookText, Box, MessageSquare, Plus, Settings, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { applyTheme, currentTheme, type Theme } from "@/lib/theme";
 import type { Workspace } from "@/lib/workspace";
@@ -24,6 +19,7 @@ export function Sidebar({
   onSelectProject,
   onAddProject,
   onRemoveProject,
+  onGuide,
   onSelectChat,
   onRemoveChat,
   onNewChat,
@@ -35,6 +31,7 @@ export function Sidebar({
   onSelectProject: (id: string) => void;
   onAddProject: (name: string) => void;
   onRemoveProject: (id: string) => void;
+  onGuide: () => void;
   onSelectChat: (id: string) => void;
   onRemoveChat: (id: string) => void;
   onNewChat: () => void;
@@ -99,25 +96,35 @@ export function Sidebar({
           </div>
         }
         footer={
-          <Menu placement="above" label="설정" icon={<Settings size={17} aria-hidden />}>
-            {() => (
-              <div className="settings">
-                <SegmentedControl
-                  label="화면 색"
-                  layout="fill"
-                  value={theme}
-                  onChange={(t) => {
-                    applyTheme(t as Theme);
-                    setTheme(t as Theme);
-                  }}
-                >
-                  {(Object.keys(THEMES) as Theme[]).map((t) => (
-                    <SegmentedControlItem key={t} value={t} label={THEMES[t]} />
-                  ))}
-                </SegmentedControl>
-              </div>
-            )}
-          </Menu>
+          <>
+            <Button
+              className="guide-button"
+              variant="ghost"
+              size="lg"
+              label="지침서"
+              icon={<BookText size={17} aria-hidden />}
+              onClick={onGuide}
+            />
+            <Menu placement="above" label="설정" icon={<Settings size={17} aria-hidden />}>
+              {() => (
+                <div className="settings">
+                  <SegmentedControl
+                    label="화면 색"
+                    layout="fill"
+                    value={theme}
+                    onChange={(t) => {
+                      applyTheme(t as Theme);
+                      setTheme(t as Theme);
+                    }}
+                  >
+                    {(Object.keys(THEMES) as Theme[]).map((t) => (
+                      <SegmentedControlItem key={t} value={t} label={THEMES[t]} />
+                    ))}
+                  </SegmentedControl>
+                </div>
+              )}
+            </Menu>
+          </>
         }
       >
         <SideNavSection title="최근 대화">

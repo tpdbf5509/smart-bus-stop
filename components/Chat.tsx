@@ -20,6 +20,7 @@ import {
 import { AnswerCard } from "./AnswerCard";
 import { Composer } from "./Composer";
 import { FolderDialog } from "./FolderDialog";
+import { GuideDialog } from "./GuideDialog";
 import { Jobs, Usage } from "./Status";
 import { SearchDialog } from "./SearchDialog";
 import { Sidebar } from "./Sidebar";
@@ -75,6 +76,7 @@ export function Chat({
     setWs,
     saveFailed,
     send,
+    decide,
     talkMore,
     pause,
     pausing,
@@ -85,6 +87,7 @@ export function Chat({
   } = useChats(initial, access, onUnauthorized);
   const [searching, setSearching] = useState(false);
   const [sidebar, setSidebar] = useState(false);
+  const [guiding, setGuiding] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const lastTurn = useRef<HTMLElement>(null);
   const talkEnd = useRef<HTMLDivElement>(null);
@@ -170,6 +173,10 @@ export function Chat({
               ? { ...w, projects, projectId: projects[0].id, chatId: null }
               : { ...w, projects };
           });
+        }}
+        onGuide={() => {
+          setSidebar(false);
+          setGuiding(true);
         }}
         onSelectChat={selectChat}
         onRemoveChat={removeChat}
@@ -293,6 +300,7 @@ export function Chat({
                             step={titles && j + 1}
                             title={titles?.[slot]}
                             answer={turn.answers[slot]}
+                            onDecide={decide}
                             next={providerOf(modelFor(ws, slot))}
                             onRetry={
                               // 예전 협업은 다시 받을 수 없고, 대화는 마지막 말만 다시 받습니다.
@@ -350,6 +358,8 @@ export function Chat({
           mode={ws.mode}
           roles={ws.roles}
           onRoles={(roles) => setWs((w) => ({ ...w, roles }))}
+          web={ws.web}
+          onWeb={(web) => setWs((w) => ({ ...w, web }))}
           canFolder={subscription}
           folder={folder}
           onFolder={() => setChoosing(true)}
@@ -365,6 +375,25 @@ export function Chat({
           pausing={!!chat && pausing.includes(chat.id)}
         />
       </div>
+
+      {guiding && (
+        <GuideDialog
+          common={ws.guide}
+          project={ws.projects.find((p) => p.id === ws.projectId)!}
+          folder={usableFolder}
+          web={ws.web && subscription}
+          password={access.password}
+          onClose={() => setGuiding(false)}
+          onSave={(guide, own) => {
+            setGuiding(false);
+            setWs((w) => ({
+              ...w,
+              guide,
+              projects: w.projects.map((p) => (p.id === w.projectId ? { ...p, guide: own } : p)),
+            }));
+          }}
+        />
+      )}
 
       {choosing && (
         <FolderDialog

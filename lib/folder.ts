@@ -174,3 +174,22 @@ export async function collectFiles(dir: string): Promise<OutputFile[]> {
   }
   return files;
 }
+
+export const GUIDE_FILES = ["CLAUDE.md", "AGENTS.md"];
+
+/** 폴더의 지침서입니다. 없으면 빈 글입니다. */
+export async function readGuides(folder: string): Promise<Record<string, string>> {
+  const read = async (name: string) => {
+    try {
+      return await readText(inside(folder, name));
+    } catch {
+      return "";
+    }
+  };
+  return Object.fromEntries(
+    await Promise.all(GUIDE_FILES.map(async (name) => [name, await read(name)])),
+  );
+}
+
+export const writeGuide = (folder: string, name: string, text: string) =>
+  writeFile(/* turbopackIgnore: true */ inside(folder, name), text);

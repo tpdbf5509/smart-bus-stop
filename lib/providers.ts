@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import OpenAI from "openai";
 import type { ChatEvent, ChatRequest } from "./chat";
 import { streamFromTool } from "./cli";
+import { baseGuide, withGuide } from "./guide";
 import { estimateCost, PROVIDER_NAME, type Provider } from "./models";
 
 const MAX_OUTPUT_TOKENS = 32_000;
@@ -31,6 +32,7 @@ async function* streamChatGPT(req: ChatRequest, signal: AbortSignal): AsyncGener
             ]
           : m.content,
       })),
+      instructions: withGuide(baseGuide({ readOnly: true }), req.guide),
       reasoning: { effort: req.effort },
       max_output_tokens: MAX_OUTPUT_TOKENS,
       store: false,
@@ -82,6 +84,7 @@ async function* streamClaude(req: ChatRequest, signal: AbortSignal): AsyncGenera
     {
       model: req.model,
       max_tokens: MAX_OUTPUT_TOKENS,
+      system: withGuide(baseGuide({ readOnly: true }), req.guide),
       output_config: { effort: req.effort },
       cache_control: { type: "ephemeral" },
       messages: req.messages.map((m) => ({

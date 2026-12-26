@@ -1,11 +1,21 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { decide, type Decision } from "../lib/approve";
 import type { ChatEvent, ChatRequest } from "../lib/chat";
 import { claudeReader } from "../lib/claude-code";
 import { describeToolError, readLimits, streamFromTool, transcript } from "../lib/cli";
 import { findTool, toolEnv, toolStatus } from "../lib/cli-path.mjs";
+import { writeGuide } from "../lib/folder";
 import { usesSubscription } from "../lib/providers";
 
 let bin: string;
@@ -166,10 +176,127 @@ ${FINISH}`),
     expect(args[args.indexOf("--tools") + 1]).toBe("Read,Glob,Grep");
 
     const write = { tool: "write_file", arguments: { path: "a.js", content: "x" } };
-    fake("codex", codex(`say({ id: 50, method: "item/tool/call", params: ${JSON.stringify(write)} });`, FINISH));
+    fake(
+      "codex",
+      codex(`say({ id: 50, method: "item/tool/call", params: ${JSON.stringify(write)} });`, FINISH),
+    );
     await collect({ ...ask("chatgpt"), folder, readOnly: true });
     expect(log().input.at(-1).result.success).toBe(false);
     expect(existsSync(join(folder, "a.js"))).toBe(false);
+  });
+
+  /** 물음이 오면 주어진 답을 누르고 모든 이벤트를 모읍니다. */
+  async function answering(req: ChatRequest, decision: Decision) {
+    const events: ChatEvent[] = [];
+    for await (const e of streamFromTool(req, new AbortController().signal)) {
+      events.push(e);
+      if (e.type === "run" && e.run.state === "asking")
+        setTimeout(() => decide(e.run.id, decision));
+    }
+    return events;
+  }
+  const states = (events: ChatEvent[]) =>
+    events.flatMap((e) => (e.type === "run" ? [e.run.state] : []));
+
+  it("ChatGPT의 명령은 허락한 것만 고른 폴더에서 실행한다", async () => {
+    const folder = join(bin, "proj");
+    mkdirSync(folder);
+    const call = { tool: "run_command", arguments: { command: "echo hi > made.txt && echo ok" } };
+    fake(
+      "codex",
+      codex(`say({ id: 50, method: "item/tool/call", params: ${JSON.stringify(call)} });`, FINISH),
+    );
+    expect(states(await answering({ ...ask("chatgpt"), folder }, "no"))).toEqual([
+      "asking",
+      "denied",
+    ]);
+    expect(existsSync(join(folder, "made.txt"))).toBe(false);
+
+    const events = await answering({ ...ask("chatgpt"), folder }, "yes");
+    expect(states(events)).toEqual(["asking", "running", "done"]);
+    expect(events.findLast((e) => e.type === "run")).toMatchObject({ run: { output: "ok" } });
+    expect(existsSync(join(folder, "made.txt"))).toBe(true);
+
+    // 읽기만 하는 AI와 폴더가 없는 대화에는 묻지도 않고 막습니다.
+    for (const req of [{ ...ask("chatgpt"), folder, readOnly: true }, ask("chatgpt")]) {
+      expect(states(await collect(req))).toEqual([]);
+      expect(log().input.at(-1).result.success).toBe(false);
+    }
+  });
+
+  it("Claude의 명령은 묻고, 폴더 밖을 건드리는 일은 묻지 않고 거절한다", async () => {
+    const folder = join(bin, "proj");
+    mkdirSync(folder);
+    const wants = (name: string, input: object) =>
+      say({
+        type: "control_request",
+        request_id: "r",
+        request: { subtype: "can_use_tool", tool_name: name, tool_use_id: "t", input },
+      });
+    const say = (line: object) => `say(${JSON.stringify(line)});`;
+    const tool = (name: string, input: object) =>
+      fake(
+        "claude",
+        `on = (m) => { if (m.type === "user") { ${wants(name, input)} } else say({type:"result",is_error:false}); };`,
+      );
+    const answer = () => log().input.at(-1).response.response;
+
+    tool("Bash", { command: "ls", run_in_background: true });
+    expect(states(await answering({ ...ask("claude"), folder }, "yes"))).toEqual([
+      "asking",
+      "running",
+    ]);
+    expect(answer()).toEqual({ behavior: "allow", updatedInput: { command: "ls" } });
+    await answering({ ...ask("claude"), folder }, "no");
+    expect(answer().behavior).toBe("deny");
+
+    tool("Edit", { file_path: "/etc/hosts" });
+    expect(states(await collect({ ...ask("claude"), folder }))).toEqual([]);
+    expect(answer().behavior).toBe("deny");
+  });
+
+  it("웹을 켜면 ChatGPT는 따로 켠 Codex로 찾고 그 뒤 명령에는 표시를 남긴다", async () => {
+    const folder = join(bin, "proj");
+    mkdirSync(folder);
+    const call = (id: number, tool: string, args: object) =>
+      `say({ id: ${id}, method: "item/tool/call", params: ${JSON.stringify({ tool, arguments: args })} });`;
+    fake(
+      "codex",
+      codex(
+        `if (!input.find((x) => x.method === "thread/start").params.isolatedDynamicTools) {
+  n("item/completed", { item: { type: "webSearch", id: "w", query: "날씨", action: { type: "search" } } });
+  n("item/agentMessage/delta", { delta: "맑음" }); ${FINISH}
+} else { ${call(50, "search_web", { request: "날씨" })} }`,
+        `if (m.id === 50) { ${call(51, "run_command", { command: "echo" })} } else { ${FINISH} }`,
+      ),
+    );
+    const events = await answering({ ...ask("chatgpt"), folder, web: true }, "no");
+    expect(states(events)).toEqual(["asking", "denied", "asking", "denied"]);
+
+    const allowed = await answering({ ...ask("chatgpt"), folder, web: true }, "yes");
+    expect(allowed).toContainEqual({
+      type: "run",
+      run: { id: "w", kind: "web", text: "날씨", state: "done" },
+    });
+    expect(
+      allowed.filter((e) => e.type === "run" && e.run.state === "asking").at(-1),
+    ).toMatchObject({
+      run: { kind: "command", sawWeb: true },
+    });
+    // 폴더가 없는 대화에서는 묻지 않고 찾습니다.
+    expect(states(await collect({ ...ask("chatgpt"), web: true }))).toEqual(["done"]);
+  });
+
+  it("지침서와 폴더의 지침서를 함께 보낸다", async () => {
+    const folder = join(bin, "proj");
+    mkdirSync(folder);
+    await writeGuide(folder, "AGENTS.md", "탭 대신 공백");
+    fake("claude", `on = () => say({type:"result",is_error:false});`);
+    await collect({ ...ask("claude"), folder, guide: "반말 금지" });
+    const { args } = log();
+    const system = args[args.indexOf("--system-prompt") + 1];
+    expect(system).toContain("반말 금지");
+    expect(system).toContain("탭 대신 공백");
   });
 
   it("ChatGPT가 그린 이미지를 파일로 받는다", async () => {
@@ -194,7 +321,7 @@ ${FINISH}`),
   it("허락하지 않은 작업을 하려 하면 막는다", async () => {
     fake("codex", codex(`n("item/started", { item: { type: "commandExecution" } });`));
     expect((await collect(ask("chatgpt")))[0].type).toBe("error");
-    const read = claudeReader({ dir: "/x", coding: false, readOnly: false });
+    const { read } = claudeReader({ dir: "/x", coding: false, readOnly: false, web: false });
     expect(read({ type: "system", subtype: "init", tools: ["Bash"] })[0].type).toBe("error");
   });
 
@@ -222,7 +349,10 @@ ${FINISH}`),
 
   it("도구가 없거나 도중에 끝나면 이유를 알린다", async () => {
     vi.stubEnv("HOME", bin);
-    expect((await collect(ask("claude")))[0]).toMatchObject({ type: "error", message: expect.stringContaining("설치") });
+    expect((await collect(ask("claude")))[0]).toMatchObject({
+      type: "error",
+      message: expect.stringContaining("설치"),
+    });
     fake("codex", `console.error("unknown feature: shell_tool"); process.exit(2);`);
     expect((await collect(ask("chatgpt")))[0]).toMatchObject({
       type: "error",
@@ -232,7 +362,7 @@ ${FINISH}`),
 });
 
 it("Claude가 고친 곳을 폴더 안 주소와 줄로 알린다", () => {
-  const read = claudeReader({ dir: "/work", coding: true, readOnly: false });
+  const { read } = claudeReader({ dir: "/work", coding: true, readOnly: false, web: false });
   const patch = [{ newStart: 7, lines: ["-a", "+b"] }];
   expect(
     read({ type: "user", tool_use_result: { filePath: "/work/src/a.js", structuredPatch: patch } }),
@@ -249,16 +379,23 @@ it("오류를 조치할 수 있는 문장으로 바꾼다", () => {
 
 it("질문이 하나면 그대로, 이어지면 이전 대화를 붙인다", () => {
   expect(transcript([{ role: "user", content: "질문" }])).toBe("질문");
-  expect(transcript(ask("claude").messages)).toMatch(/<user>\n첫 질문[\s\S]*<assistant>\n첫 답[\s\S]*이어서 질문$/);
+  expect(transcript(ask("claude").messages)).toMatch(
+    /<user>\n첫 질문[\s\S]*<assistant>\n첫 답[\s\S]*이어서 질문$/,
+  );
 });
 
 it("Windows에서 npm이 만든 .cmd 대신 원본을 찾는다", () => {
   const js = join(bin, "node_modules", "@openai", "codex", "bin", "codex.js");
   mkdirSync(join(js, ".."), { recursive: true });
   writeFileSync(js, "");
-  expect(findTool("chatgpt", { PATH: bin } as unknown as NodeJS.ProcessEnv, true)).toEqual([process.execPath, js]);
+  expect(findTool("chatgpt", { PATH: bin } as unknown as NodeJS.ProcessEnv, true)).toEqual([
+    process.execPath,
+    js,
+  ]);
   writeFileSync(join(bin, "claude.exe"), "");
-  expect(findTool("claude", { Path: bin } as unknown as NodeJS.ProcessEnv, true)).toEqual([join(bin, "claude.exe")]);
+  expect(findTool("claude", { Path: bin } as unknown as NodeJS.ProcessEnv, true)).toEqual([
+    join(bin, "claude.exe"),
+  ]);
 });
 
 it("막 설치해 PATH에 없는 도구도 찾는다", () => {
@@ -287,5 +424,7 @@ it("구독 방식은 내 컴퓨터에서만 켜지고 다른 환경 변수는 �
   expect(usesSubscription()).toBe(false);
   vi.stubEnv("ALL_AI_LOCAL", "1");
   expect(usesSubscription()).toBe(true);
-  expect(toolEnv({ OPENAI_BASE_URL: "x", Path: "y" } as unknown as NodeJS.ProcessEnv)).toEqual({ Path: "y" });
+  expect(toolEnv({ OPENAI_BASE_URL: "x", Path: "y" } as unknown as NodeJS.ProcessEnv)).toEqual({
+    Path: "y",
+  });
 });

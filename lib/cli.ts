@@ -3,11 +3,18 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import type { ChatEvent, ChatMessage, ChatRequest, Limit } from "./chat";
+import {
+  MAX_GUIDE_CHARS,
+  type ChatEvent,
+  type ChatMessage,
+  type ChatRequest,
+  type Limit,
+} from "./chat";
 import { claudeLimits, runClaude } from "./claude-code";
 import { findTool, isWindows, toolEnv, TOOLS } from "./cli-path.mjs";
 import { codexLimits, runCodex } from "./codex";
-import { checkFolder, collectFiles } from "./folder";
+import { checkFolder, collectFiles, readGuides } from "./folder";
+import { baseGuide, withGuide } from "./guide";
 import { PROVIDER_NAME, type Effort, type Provider } from "./models";
 
 /** 도구가 주고받는 JSON 한 줄입니다. */
@@ -27,6 +34,9 @@ export type Job = {
   readOnly: boolean;
   /** 이미지를 그릴 때 쓰는 빈 폴더입니다. */
   temp: string;
+  guide?: string;
+  web: boolean;
+  sawWeb: boolean;
   signal: AbortSignal;
 };
 
@@ -44,18 +54,8 @@ export function transcript(messages: ChatMessage[]): string {
 }
 
 // 채팅의 임시 폴더 주소는 매번 달라서 넣지 않습니다. 넣으면 AI가 저장해 둔 앞부분을 다시 쓰지 못합니다.
-export const instructions = ({
-  dir,
-  coding,
-  readOnly,
-}: Pick<Job, "dir" | "coding" | "readOnly">) =>
-  coding
-    ? readOnly
-      ? `작업 폴더는 ${dir} 이고 이 밖은 볼 수 없습니다. 파일을 읽을 수만 있고 고칠 수 없습니다. 사용자가 쓴 언어로 답하세요.`
-      : `당신은 사용자의 코드 작업을 돕는 AI입니다. 작업 폴더는 ${dir} 이고 이 밖은 볼 수 없습니다. 먼저 관련 파일을 읽고, 부탁받은 일에 필요한 만큼만 고치세요. 고칠 일이 없으면 글로만 답하세요. 명령은 실행할 수 없습니다. 끝나면 무엇을 왜 고쳤는지 짧게 알려 주세요. 사용자가 쓴 언어로 답하세요.`
-    : readOnly
-      ? "당신은 채팅으로 답하는 AI입니다. 글로만 답하세요. 사용자가 쓴 언어로 답하세요."
-      : `당신은 채팅으로 답하는 AI입니다. 글로 답하세요. 사용자가 파일로 받기를 원할 때만 현재 작업 폴더에 글로 된 파일(코드, csv, md, html, svg 등)을 만드세요. 만든 파일은 사용자에게 내려받기 버튼으로 전달됩니다. 폴더 주소는 답에 적지 마세요. 사용자가 쓴 언어로 답하세요.`;
+export const instructions = ({ dir, coding, readOnly, web, guide }: Job) =>
+  withGuide(baseGuide({ dir: coding ? dir : undefined, readOnly, web }), guide);
 
 /** 도구가 낸 오류를 바로 조치할 수 있는 문장으로 바꿉니다. */
 export function describeToolError(provider: Provider, detail: string): string {
@@ -73,7 +73,8 @@ export function describeToolError(provider: Provider, detail: string): string {
     : `${name}에서 답을 받지 못했습니다. 다시 시도해 주세요.`;
 }
 
-function kill(child: ChildProcess) {
+/** group은 묶어서 켠 프로그램을 모두 끕니다. */
+export function kill(child: ChildProcess, group = false) {
   if (child.exitCode !== null || child.signalCode !== null || !child.pid) return;
   if (isWindows()) {
     // Codex는 안에서 다른 프로그램을 켜므로 함께 끕니다.
@@ -81,6 +82,12 @@ function kill(child: ChildProcess) {
       stdio: "ignore",
       windowsHide: true,
     }).on("error", () => child.kill());
+  } else if (group) {
+    try {
+      process.kill(-child.pid);
+    } catch {
+      // 이미 끝났습니다.
+    }
   } else {
     child.kill();
   }
@@ -137,12 +144,27 @@ export async function* openTool(
   }
 }
 
+/** 폴더의 지침서는 각 도구가 원래 읽는 파일을 먼저 쓰고, 없으면 다른 쪽을 씁니다. */
+async function folderGuide(folder: string, provider: Provider): Promise<string> {
+  const { "CLAUDE.md": claude, "AGENTS.md": agents } = await readGuides(folder);
+  return (provider === "claude" ? claude || agents : agents || claude).slice(0, MAX_GUIDE_CHARS);
+}
+
 /** 이 컴퓨터에 설치된 공식 도구에 질문을 넘기고 답을 받습니다. */
 export async function* streamFromTool(
   req: ChatRequest,
   signal: AbortSignal,
 ): AsyncGenerator<ChatEvent> {
-  const { provider, model, effort, messages, folder, readOnly = false } = req;
+  const {
+    provider,
+    model,
+    effort,
+    messages,
+    folder,
+    readOnly = false,
+    web = false,
+    sawWeb = false,
+  } = req;
   if (!findTool(provider)) {
     const { name, install } = TOOLS[provider];
     yield {
@@ -178,6 +200,11 @@ export async function* streamFromTool(
       coding: !!folder,
       readOnly,
       temp: made,
+      guide: [req.guide, folder && (await folderGuide(folder, provider))]
+        .filter(Boolean)
+        .join("\n\n"),
+      web,
+      sawWeb,
       signal,
     };
     for await (const event of provider === "claude" ? runClaude(job) : runCodex(job)) {

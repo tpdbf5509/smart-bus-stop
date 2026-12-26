@@ -5,7 +5,7 @@ import { ChatComposer, ChatSendButton } from "@astryxdesign/core/Chat";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import { Token } from "@astryxdesign/core/Token";
-import { ArrowRightLeft, FolderOpen, Paperclip, Pause } from "lucide-react";
+import { ArrowRightLeft, FolderOpen, Globe, Paperclip, Pause } from "lucide-react";
 import { useRef, useState, type KeyboardEvent } from "react";
 import { MAX_ATTACHMENTS, readAttachment } from "@/lib/attach";
 import type { Attachment } from "@/lib/chat";
@@ -19,6 +19,8 @@ export function Composer({
   mode,
   roles,
   onRoles,
+  web,
+  onWeb,
   canFolder,
   folder,
   onFolder,
@@ -35,7 +37,10 @@ export function Composer({
   mode: Mode;
   roles: Roles;
   onRoles: (roles: Roles) => void;
-  /** 내 컴퓨터의 폴더를 쓸 수 있는지 나타냅니다. */
+  /** 웹 검색과 링크 열기를 켰는지 나타냅니다. */
+  web: boolean;
+  onWeb: (on: boolean) => void;
+  /** 내 컴퓨터의 폴더와 웹을 쓸 수 있는지 나타냅니다. */
   canFolder: boolean;
   /** 코드 수정을 맡길 폴더입니다. */
   folder?: string;
@@ -206,36 +211,47 @@ export function Composer({
               onClick={onFolder}
             />
           )}
+          {canFolder && !onPause && (
+            <ToggleButton
+              size="lg"
+              label="웹 검색"
+              tooltip={web ? "웹 검색과 링크 열기 끄기" : "웹 검색과 링크 열기 켜기"}
+              icon={<Globe size={18} aria-hidden />}
+              isPressed={web}
+              onPressedChange={() => onWeb(!web)}
+            />
+          )}
           {(mode === "direct" ? [] : PROVIDERS).map((p) => {
             const on = targets.includes(p);
             // 적어도 한 AI에는 물어야 합니다.
-            const fixed = both || (on && targets.length === 1);
+            const fixed = on && targets.length === 1;
             return (
               <span key={p} className="chip">
-                <ToggleButton
-                  size="lg"
-                  label={PROVIDER_NAME[p]}
-                  tooltip={
-                    both
-                      ? "이 방식에는 두 AI가 모두 필요합니다"
-                      : fixed
+                {!both && (
+                  <ToggleButton
+                    size="lg"
+                    label={PROVIDER_NAME[p]}
+                    tooltip={
+                      fixed
                         ? "적어도 한 AI에게는 물어야 합니다"
                         : on
                           ? `${PROVIDER_NAME[p]} 빼기`
                           : `${PROVIDER_NAME[p]}에게도 묻기`
-                  }
-                  icon={<ProviderIcon provider={p} size={18} />}
-                  isPressed={on}
-                  onPressedChange={() =>
-                    !fixed &&
-                    (mode === "code"
-                      ? setCoder(p)
-                      : setPicked(PROVIDERS.filter((x) => (x === p ? !on : picked.includes(x)))))
-                  }
-                />
+                    }
+                    icon={<ProviderIcon provider={p} size={18} />}
+                    isPressed={on}
+                    onPressedChange={() =>
+                      !fixed &&
+                      (mode === "code"
+                        ? setCoder(p)
+                        : setPicked(PROVIDERS.filter((x) => (x === p ? !on : picked.includes(x)))))
+                    }
+                  />
+                )}
                 {on && (
                   <ModelMenu
                     providers={[p]}
+                    icon={both}
                     model={models[p]}
                     efforts={efforts}
                     onModel={(id) => onModel(p, id)}

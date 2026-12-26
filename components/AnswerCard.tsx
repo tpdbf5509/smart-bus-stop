@@ -3,6 +3,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { ArrowRightLeft, Copy, RotateCcw } from "lucide-react";
 import { useState } from "react";
+import type { Decision } from "@/lib/approve";
 import { type Answer, type Slot } from "@/lib/chat";
 import {
   EFFORT_LABEL,
@@ -15,6 +16,7 @@ import {
 } from "@/lib/models";
 import { ProviderIcon } from "./ProviderIcon";
 import { Edits, Files } from "./Results";
+import { Runs } from "./Runs";
 import { Text } from "./Text";
 import { Thinking, timeText } from "./Thinking";
 
@@ -26,6 +28,7 @@ export function AnswerCard({
   title,
   answer,
   next,
+  onDecide,
   onRetry,
   onForward,
 }: {
@@ -38,6 +41,7 @@ export function AnswerCard({
   answer?: Answer;
   /** 아직 차례가 오지 않았을 때 답할 AI입니다. */
   next: Provider;
+  onDecide: (id: string, answer: Decision) => void;
   /** 마지막 질문의 답에만 있습니다. */
   onRetry?: () => void;
   onForward?: () => void;
@@ -55,7 +59,7 @@ export function AnswerCard({
       </article>
     );
   }
-  const { status, text, note, tokens, seconds, files, edits } = answer;
+  const { status, text, note, tokens, seconds, files, edits, runs } = answer;
   const streaming = status === "streaming";
   const spent = [
     tokens && `토큰 ${count.format(tokens)}`,
@@ -89,6 +93,7 @@ export function AnswerCard({
 
       <Thinking answer={answer} />
       {edits && <Edits edits={edits} />}
+      {runs && <Runs runs={runs} streaming={streaming} onDecide={onDecide} />}
       <div className="card-body">
         {text && <Text>{text}</Text>}
         {note && (

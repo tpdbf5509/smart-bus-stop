@@ -66,7 +66,7 @@ export function FolderDialog({
     >
       <h2 className="dialog-title">작업 폴더 고르기</h2>
       <p className="note">
-        AI는 이 폴더 안의 파일만 읽고 고칩니다. 프로그램을 실행하지는 않습니다. 고친 내용을 되돌리는
+        AI는 이 폴더 안의 파일만 읽고 고칩니다. 명령은 물어보고 허락할 때만 실행합니다. 고친 내용을 되돌리는
         기능은 없으니, 중요한 코드는 먼저 복사해 두세요.
       </p>
       <TextInput

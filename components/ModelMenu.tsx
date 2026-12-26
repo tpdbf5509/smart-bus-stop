@@ -20,6 +20,7 @@ import { ProviderIcon } from "./ProviderIcon";
 /** 모델과 그 모델의 노력을 고르는 창입니다. 노력은 모델마다 따로 기억합니다. */
 export function ModelMenu({
   providers,
+  icon,
   role,
   model,
   efforts,
@@ -28,6 +29,8 @@ export function ModelMenu({
 }: {
   /** 고를 수 있는 AI입니다. */
   providers: Provider[];
+  /** 버튼에 회사 표시를 보여 줍니다. */
+  icon?: boolean;
   /** 이 모델이 맡는 일입니다. */
   role?: string;
   model: string;
@@ -41,7 +44,7 @@ export function ModelMenu({
   return (
     <Menu
       name={`${title}과 노력`}
-      icon={role && <ProviderIcon provider={provider} size={18} />}
+      icon={(role || icon) && <ProviderIcon provider={provider} size={18} />}
       label={`${modelLabel(provider, model)} · ${EFFORT_LABEL[effort]}`}
       placement="above"
       width={360}

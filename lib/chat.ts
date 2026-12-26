@@ -15,6 +15,18 @@ export type OutputFile = { name: string; mediaType: string; data: string };
 /** AI가 고친 곳입니다. lines의 첫 글자는 그대로( ), 지움(-), 더함(+)입니다. */
 export type Edit = { path: string; created: boolean; line: number; lines: string[] };
 
+/** AI가 실행한 명령이나 웹에서 본 것입니다. asking은 사용자의 답을 기다리는 상태입니다. */
+export type Run = {
+  id: string;
+  kind: "command" | "web";
+  /** 명령, 검색어, 링크 가운데 하나입니다. */
+  text: string;
+  state: "asking" | "running" | "done" | "failed" | "denied";
+  output?: string;
+  /** 이 명령을 묻기 전에 웹에서 글을 읽었는지 나타냅니다. */
+  sawWeb?: boolean;
+};
+
 /** 구독 한도 하나입니다. used는 쓴 비율(0~100), resetsAt은 초 단위 시각입니다. */
 export type Limit = { minutes: number; used: number; resetsAt?: number };
 
@@ -29,6 +41,12 @@ export type ChatRequest = {
   folder?: string;
   /** 읽기만 하고 고치거나 만들지 못하게 합니다. */
   readOnly?: boolean;
+  /** 사용자가 쓴 지침서입니다. */
+  guide?: string;
+  /** 웹 검색과 링크 열기를 허락합니다. */
+  web?: boolean;
+  /** 이 대화에서 이미 웹의 글을 읽었는지 나타냅니다. */
+  sawWeb?: boolean;
 };
 
 /** 서버가 한 줄에 하나씩 보내는 이벤트입니다. cost는 달러 추정치입니다. */
@@ -37,6 +55,7 @@ export type ChatEvent =
   | { type: "thinking"; text: string }
   | { type: "activity"; text: string }
   | { type: "edit"; edit: Edit }
+  | { type: "run"; run: Run }
   | { type: "file"; file: OutputFile }
   | { type: "limits"; limits: Limit[] }
   | { type: "done"; note?: string; cost?: number; tokens?: number }
@@ -54,6 +73,7 @@ export type Answer = {
   /** 지금 하는 일입니다. */
   activity?: string;
   edits?: Edit[];
+  runs?: Run[];
   files?: OutputFile[];
   tokens?: number;
   startedAt?: number;
@@ -104,6 +124,7 @@ export type Turn = {
 
 export const MAX_TEXT_CHARS = 400_000;
 /** Vercel은 4.5MB가 넘는 요청을 받지 않습니다. */
+export const MAX_GUIDE_CHARS = 40_000;
 export const MAX_BODY_BYTES = 4_200_000;
 export const TOO_LONG = "대화가 너무 길어졌습니다. 새 대화를 시작해 주세요.";
 
@@ -134,10 +155,14 @@ const filesText = (files: OutputFile[] = []) =>
     .join("");
 
 /** 다른 AI나 다음 질문이 이어받을 수 있도록 답에 만든 파일과 고친 파일을 붙입니다. */
-const resultOf = ({ text, files, edits }: Answer) =>
+const resultOf = ({ text, files, edits, runs = [] }: Answer) =>
   text +
   filesText(files) +
-  (edits ? `\n\n[고친 파일: ${[...new Set(edits.map((e) => e.path))].join(", ")}]` : "");
+  (edits ? `\n\n[고친 파일: ${[...new Set(edits.map((e) => e.path))].join(", ")}]` : "") +
+  runs
+    .filter((run) => run.kind === "command" && (run.state === "done" || run.state === "failed"))
+    .map((run) => `\n\n[실행한 명령${run.state === "failed" ? "(실패)" : ""}: ${run.text}]`)
+    .join("");
 
 /** 두 AI의 대화를 이름과 함께 한 글로 잇습니다. */
 const talkText = (turn: Turn) =>
@@ -204,11 +229,13 @@ export function talkPrompt(turn: Turn, speaker: Provider): string {
 export function leadPrompt(turn: Turn, worker: Provider): string {
   return [
     `당신은 일을 지시하는 역할입니다. 아래 부탁을 직접 하지 말고, 작업할 다른 AI에게 줄 지시를 쓰세요. 작업하는 AI는 ${[
-      turn.folder ? "작업 폴더의 코드를 읽고 고치기" : "파일 만들기",
+      turn.folder
+        ? "작업 폴더의 코드를 읽고 고치기, 사용자의 허락을 받아 명령 실행하기"
+        : "파일 만들기",
       worker === "chatgpt" ? "이미지 만들기" : "",
     ]
       .filter(Boolean)
-      .join(", ")}를 할 수 있고, 명령은 실행할 수 없습니다.`,
+      .join(", ")}를 할 수 있습니다.`,
     turn.folder ? "먼저 관련 파일을 읽고, 어느 파일의 무엇을 바꿀지 구체적으로 적으세요." : "",
     "목표, 할 일의 순서, 지킬 점, 끝났다고 볼 기준을 짧고 분명하게 쓰세요. 사용자가 쓴 언어로 쓰세요.",
     `<request>\n${turn.prompt}\n</request>`,
@@ -261,14 +288,20 @@ export function parseChatRequest(
 ): { ok: true; value: ChatRequest } | { ok: false; message: string } {
   const bad = { ok: false as const, message: "요청 형식이 올바르지 않습니다." };
   if (typeof body !== "object" || body === null) return bad;
-  const { provider, model, effort, messages, folder, readOnly } = body as Record<string, unknown>;
+  const { provider, model, effort, messages, folder, readOnly, guide, web, sawWeb } =
+    body as Record<string, unknown>;
   if (!PROVIDERS.includes(provider as Provider)) return bad;
   if (typeof model !== "string" || !isKnownModel(provider as Provider, model)) {
     return { ok: false, message: "지원하지 않는 모델입니다." };
   }
   if (!isEffort(effort)) return bad;
   if (folder !== undefined && (typeof folder !== "string" || !folder)) return bad;
-  if (readOnly !== undefined && typeof readOnly !== "boolean") return bad;
+  const isFlag = (v: unknown): v is boolean | undefined =>
+    v === undefined || typeof v === "boolean";
+  if (!isFlag(readOnly) || !isFlag(web) || !isFlag(sawWeb)) return bad;
+  if (guide !== undefined && (typeof guide !== "string" || guide.length > MAX_GUIDE_CHARS)) {
+    return { ok: false, message: "지침서가 너무 깁니다. 줄여 주세요." };
+  }
   if (!Array.isArray(messages) || messages.length === 0) return bad;
 
   const clean: ChatMessage[] = [];
@@ -289,7 +322,17 @@ export function parseChatRequest(
   if (total > MAX_TEXT_CHARS) return { ok: false, message: TOO_LONG };
   return {
     ok: true,
-    value: { provider: provider as Provider, model, effort, messages: clean, folder, readOnly },
+    value: {
+      provider: provider as Provider,
+      model,
+      effort,
+      messages: clean,
+      folder,
+      readOnly,
+      guide,
+      web,
+      sawWeb,
+    },
   };
 }
 

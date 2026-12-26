@@ -23,6 +23,7 @@ import {
   type Slot,
   type Turn,
 } from "@/lib/chat";
+import type { Decision } from "@/lib/approve";
 import { effortOf, otherProvider, PROVIDER_NAME, providerOf, type Provider } from "@/lib/models";
 import { addUsage, newId, saveWorkspace, type Workspace } from "@/lib/workspace";
 
@@ -133,8 +134,26 @@ export function useChats(initial: Workspace, access: Access, onUnauthorized: () 
       const messages = historyFor(before, provider, question);
       const { folder } = turn;
       const readOnly = slot === "lead";
+      const { web, guide: common, projects, chats } = latest.current;
+      const projectId = chats.find((c) => c.id === chatId)?.projectId ?? latest.current.projectId;
+      const guide = [common, projects.find((p) => p.id === projectId)?.guide]
+        .filter((part) => part?.trim())
+        .join("\n\n");
+      const sawWeb = [...before, turn]
+        .flatMap((t) => Object.values(t.answers))
+        .some((a) => a.runs?.some((run) => run.kind === "web"));
       const body = new Blob([
-        JSON.stringify({ provider, model, effort, messages, folder, readOnly }),
+        JSON.stringify({
+          provider,
+          model,
+          effort,
+          messages,
+          folder,
+          readOnly,
+          guide,
+          web,
+          sawWeb,
+        }),
       ]);
       if (body.size > MAX_BODY_BYTES) return update({ status: "error", note: TOO_LONG });
       const res = await fetch("/api/chat", {
@@ -167,6 +186,14 @@ export function useChats(initial: Workspace, access: Access, onUnauthorized: () 
           update({ activity: event.text });
         } else if (event.type === "edit") {
           update({ edits: [...(answer.edits ?? []), event.edit] });
+        } else if (event.type === "run") {
+          const { run } = event;
+          const runs = answer.runs ?? [];
+          update({
+            runs: runs.some((x) => x.id === run.id)
+              ? runs.map((x) => (x.id === run.id ? run : x))
+              : [...runs, run],
+          });
         } else if (event.type === "file") {
           update({ files: [...(answer.files ?? []), event.file] });
         } else if (event.type === "limits") {
@@ -295,6 +322,17 @@ export function useChats(initial: Workspace, access: Access, onUnauthorized: () 
   }
 
   return {
+    /** 명령 실행이나 웹 열기를 묻는 카드에 답합니다. */
+    async decide(id: string, decision: Decision) {
+      await fetch("/api/approve", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-app-password": encodeURIComponent(access.password),
+        },
+        body: JSON.stringify({ id, decision }),
+      }).catch(() => {});
+    },
     ws,
     setWs,
     saveFailed,
