@@ -42,10 +42,10 @@ export function ModelMenu({
     <Menu
       name={`${title}과 노력`}
       icon={role && <ProviderIcon provider={provider} size={18} />}
-      label={`${role ? `${role} ` : ""}${modelLabel(provider, model)} · ${EFFORT_LABEL[effort]}`}
+      label={`${modelLabel(provider, model)} · ${EFFORT_LABEL[effort]}`}
       placement="above"
       width={360}
-      quiet
+      quiet={!role}
       arrow
     >
       {() => (

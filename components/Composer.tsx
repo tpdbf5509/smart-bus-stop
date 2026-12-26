@@ -2,9 +2,10 @@
 
 import { Button } from "@astryxdesign/core/Button";
 import { ChatComposer, ChatSendButton } from "@astryxdesign/core/Chat";
+import { IconButton } from "@astryxdesign/core/IconButton";
 import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import { Token } from "@astryxdesign/core/Token";
-import { FolderOpen, Paperclip, Pause } from "lucide-react";
+import { ArrowRightLeft, FolderOpen, Paperclip, Pause } from "lucide-react";
 import { useRef, useState, type KeyboardEvent } from "react";
 import { MAX_ATTACHMENTS, readAttachment } from "@/lib/attach";
 import type { Attachment } from "@/lib/chat";
@@ -91,6 +92,17 @@ export function Composer({
     setFiles((now) => [...now, ...added].slice(0, MAX_ATTACHMENTS));
   }
 
+  const roleMenu = (role: keyof Roles) => (
+    <ModelMenu
+      role={role === "lead" ? "지시할" : "작업할"}
+      providers={PROVIDERS}
+      model={roles[role]}
+      efforts={efforts}
+      onModel={(id) => onRoles({ ...roles, [role]: id })}
+      onEffort={onEffort}
+    />
+  );
+
   return (
     <ChatComposer
       className="composer"
@@ -100,14 +112,33 @@ export function Composer({
       onSubmit={submit}
       status={error ? { type: "error", message: error } : undefined}
       headerActions={
-        files.length > 0 &&
-        files.map((f, i) => (
-          <Token
-            key={i}
-            label={f.name}
-            onRemove={() => setFiles(files.filter((_, j) => j !== i))}
-          />
-        ))
+        (mode === "direct" || files.length > 0) && (
+          <>
+            {mode === "direct" && (
+              <div className="roles">
+                <span>지시할 모델</span>
+                {roleMenu("lead")}
+                <IconButton
+                  variant="ghost"
+                  size="lg"
+                  label="지시와 작업 모델 서로 바꾸기"
+                  tooltip="서로 바꾸기"
+                  icon={<ArrowRightLeft size={16} aria-hidden />}
+                  onClick={() => onRoles({ lead: roles.work, work: roles.lead })}
+                />
+                <span>작업할 모델</span>
+                {roleMenu("work")}
+              </div>
+            )}
+            {files.map((f, i) => (
+              <Token
+                key={i}
+                label={f.name}
+                onRemove={() => setFiles(files.filter((_, j) => j !== i))}
+              />
+            ))}
+          </>
+        )
       }
       input={
         <textarea
@@ -175,18 +206,6 @@ export function Composer({
               onClick={onFolder}
             />
           )}
-          {mode === "direct" &&
-            (["lead", "work"] as const).map((role) => (
-              <ModelMenu
-                key={role}
-                role={role === "lead" ? "지시" : "작업"}
-                providers={PROVIDERS}
-                model={roles[role]}
-                efforts={efforts}
-                onModel={(id) => onRoles({ ...roles, [role]: id })}
-                onEffort={onEffort}
-              />
-            ))}
           {(mode === "direct" ? [] : PROVIDERS).map((p) => {
             const on = targets.includes(p);
             // 적어도 한 AI에는 물어야 합니다.

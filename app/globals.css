@@ -244,6 +244,15 @@ textarea {
 }
 
 /* 모델과 노력 */
+.roles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  color: var(--soft);
+  font-size: 14px;
+}
+
 .model-menu {
   display: grid;
   gap: 14px;
