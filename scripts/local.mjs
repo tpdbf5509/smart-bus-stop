@@ -2,7 +2,7 @@
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createConnection } from "node:net";
-import { createInterface } from "node:readline/promises";
+import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
 
@@ -44,11 +44,17 @@ async function askKeys() {
   console.log("\nAPI 키를 붙여 넣고 Enter를 누르세요. 아직 없으면 그냥 Enter를 누르면 됩니다.");
   console.log("키는 이 폴더의 .env.local 파일에만 저장됩니다.\n");
   const prompt = createInterface({ input: process.stdin, output: process.stdout });
+  const lines = prompt[Symbol.asyncIterator]();
+  const ask = async (question) => {
+    prompt.setPrompt(question);
+    prompt.prompt();
+    return ((await lines.next()).value ?? "").trim();
+  };
   for (const [name, label, page] of missing) {
     console.log(`${label} 키 받는 곳: ${page}`);
-    let key = (await prompt.question(`${label} 키: `)).trim();
+    let key = await ask(`${label} 키: `);
     while (key && !/^[\w-]+$/.test(key)) {
-      key = (await prompt.question("키에 쓸 수 없는 글자가 있습니다. 다시 붙여 넣어 주세요: ")).trim();
+      key = await ask("키에 쓸 수 없는 글자가 있습니다. 다시 붙여 넣어 주세요: ");
     }
     console.log("");
     if (!key) continue;
