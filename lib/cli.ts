@@ -38,10 +38,11 @@ export function transcript(messages: ChatMessage[]): string {
   return `지금까지의 대화입니다. assistant는 당신의 이전 답입니다. 이미지는 대화에 나온 순서대로 붙였습니다.\n\n${before}\n\n이어지는 질문입니다. 이 질문에만 답하세요.\n\n${question}`;
 }
 
+// 채팅의 임시 폴더 주소는 매번 달라서 넣지 않습니다. 넣으면 AI가 저장해 둔 앞부분을 다시 쓰지 못합니다.
 export const instructions = ({ dir, coding }: Pick<Job, "dir" | "coding">) =>
   coding
     ? `당신은 사용자의 코드를 고치는 AI입니다. 작업 폴더는 ${dir} 이고 이 밖은 볼 수 없습니다. 먼저 관련 파일을 읽고, 부탁받은 일에 필요한 만큼만 고치세요. 명령은 실행할 수 없습니다. 끝나면 무엇을 왜 고쳤는지 짧게 알려 주세요. 사용자가 쓴 언어로 답하세요.`
-    : `당신은 채팅으로 답하는 AI입니다. 글로 답하세요. 사용자가 파일로 받기를 원할 때만 ${dir} 폴더에 글로 된 파일(코드, csv, md, html, svg 등)을 만드세요. 만든 파일은 사용자에게 내려받기 버튼으로 전달됩니다. 폴더 주소는 답에 적지 마세요. 사용자가 쓴 언어로 답하세요.`;
+    : `당신은 채팅으로 답하는 AI입니다. 글로 답하세요. 사용자가 파일로 받기를 원할 때만 현재 작업 폴더에 글로 된 파일(코드, csv, md, html, svg 등)을 만드세요. 만든 파일은 사용자에게 내려받기 버튼으로 전달됩니다. 폴더 주소는 답에 적지 마세요. 사용자가 쓴 언어로 답하세요.`;
 
 /** 도구가 낸 오류를 바로 조치할 수 있는 문장으로 바꿉니다. */
 export function describeToolError(provider: Provider, detail: string): string {

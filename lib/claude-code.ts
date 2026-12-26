@@ -16,6 +16,9 @@ const COMMON = [
   "--no-session-persistence",
 ];
 
+/** 도구 설명도 질문마다 토큰으로 나갑니다. 채팅에는 파일을 만드는 도구 하나만 줍니다. */
+const toolsFor = (coding: boolean) => (coding ? TOOLS : ["Write"]);
+
 const claudeArgs = (job: Job) => [
   ...COMMON,
   "--include-partial-messages",
@@ -23,7 +26,7 @@ const claudeArgs = (job: Job) => [
   ...["--model", job.model],
   ...["--system-prompt", instructions(job)],
   // 파일 도구만 켜고, 작업 폴더 밖은 읽지도 쓰지도 못하게 합니다.
-  ...["--tools", TOOLS.join(",")],
+  ...["--tools", toolsFor(job.coding).join(",")],
   "--restricted",
   ...["--permission-mode", "acceptEdits"],
   ...["--permission-prompts", "none"],
@@ -46,7 +49,7 @@ export function claudeReader({ dir, coding }: Pick<Job, "dir" | "coding">) {
 
   return (line: Line): ChatEvent[] => {
     if (line.type === "system" && line.subtype === "init") {
-      const extra = (line.tools ?? []).filter((t: string) => !TOOLS.includes(t));
+      const extra = (line.tools ?? []).filter((t: string) => !toolsFor(coding).includes(t));
       if (!extra.length) return [];
       return [{ type: "error", message: "Claude Code의 다른 도구가 꺼지지 않아 답을 받지 않았습니다." }];
     }

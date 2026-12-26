@@ -77,7 +77,7 @@ describe("도구 실행", () => {
     fake(
       "claude",
       `on = () => {
-say({type:"system",subtype:"init",tools:["Read"]});
+say({type:"system",subtype:"init",tools:["Write"]});
 say({type:"stream_event",event:{type:"content_block_delta",delta:{type:"thinking_delta",thinking:"음"}}});
 say({type:"stream_event",event:{type:"content_block_delta",delta:{type:"text_delta",text:"안녕"}}});
 fs.writeFileSync("표.csv", "a,b");
@@ -95,7 +95,7 @@ say({type:"result",is_error:false,stop_reason:"end_turn",usage:{input_tokens:3,o
       { type: "done", note: undefined, tokens: 7 },
     ]);
     const { args, input, key, cwd, files } = log();
-    expect(args[args.indexOf("--tools") + 1]).not.toContain("Bash");
+    expect(args[args.indexOf("--tools") + 1]).toBe("Write");
     expect(args).toContain("--safe-mode");
     expect(args).toContain("--restricted");
     expect(key).toBeNull();
