@@ -1,0 +1,370 @@
+:root {
+  --bg: #f1f4f2;
+  --ink: #2b3433;
+  --soft: #5c6866;
+  --line: #d3dbd7;
+  --point: #4c7568;
+  --error: #8f4a45;
+  --left: clamp(20px, 5vw, 72px);
+  --right: clamp(20px, 2.5vw, 36px);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "Pretendard Variable", Pretendard, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.65;
+  letter-spacing: -0.015em;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+:focus-visible {
+  outline: 2px solid var(--point);
+  outline-offset: 2px;
+}
+
+.brand {
+  font-weight: 700;
+  font-size: 18px;
+  letter-spacing: -0.03em;
+}
+
+.primary {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--point);
+  color: #fff;
+  font-weight: 600;
+}
+
+.quiet {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--soft);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+.error {
+  color: var(--error);
+}
+
+/* 로그인 */
+.login {
+  min-height: 100dvh;
+  padding: 12vh var(--right) 40px var(--left);
+}
+
+.login h1,
+.empty {
+  font-size: clamp(28px, 5vw, 44px);
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+  font-weight: 700;
+}
+
+.login h1 {
+  margin: 20px 0 48px;
+}
+
+.login form {
+  max-width: 380px;
+}
+
+.login label {
+  font-size: 14px;
+  color: var(--soft);
+}
+
+.login-row {
+  display: flex;
+  gap: 12px;
+  border-bottom: 1px solid var(--ink);
+  padding: 6px 0;
+}
+
+.login input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+}
+
+.login .error {
+  min-height: 28px;
+  margin-top: 10px;
+  font-size: 14px;
+}
+
+/* 대화 */
+.app {
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  padding-top: env(safe-area-inset-top);
+}
+
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px var(--right) 4px var(--left);
+}
+
+.heads,
+.answers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.heads {
+  padding: 0 var(--right) 0 var(--left);
+  border-bottom: 1px solid var(--line);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.head[data-provider="claude"],
+.answer[data-provider="claude"] {
+  padding-left: 32px;
+}
+
+.answer[data-provider="chatgpt"] {
+  padding-right: 32px;
+}
+
+.name {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 600;
+}
+
+select {
+  min-height: 44px;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--soft);
+  font-size: 14px;
+}
+
+.turns {
+  overflow-y: auto;
+  padding: 0 var(--right) 40px var(--left);
+}
+
+.empty {
+  padding-top: 12vh;
+}
+
+.turn {
+  padding-top: 32px;
+}
+
+.turn + .turn {
+  margin-top: 32px;
+  border-top: 1px solid var(--line);
+}
+
+.prompt {
+  max-width: 34em;
+  margin-bottom: 20px;
+  font-size: 20px;
+  line-height: 1.35;
+  letter-spacing: -0.025em;
+  font-weight: 600;
+  white-space: pre-wrap;
+}
+
+.answer {
+  min-width: 0;
+}
+
+.answer[data-provider="claude"] {
+  border-left: 1px solid var(--line);
+}
+
+.answer > * + * {
+  margin-top: 0.8em;
+}
+
+.answer :is(h1, h2, h3, h4) {
+  margin-top: 1.4em;
+  font-size: 17px;
+  line-height: 1.35;
+  letter-spacing: -0.025em;
+}
+
+.answer > :first-child {
+  margin-top: 0;
+}
+
+.answer :is(ul, ol) {
+  margin-bottom: 0;
+  padding-left: 1.3em;
+}
+
+.answer pre {
+  overflow-x: auto;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.answer code {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 0.9em;
+  letter-spacing: 0;
+}
+
+.answer table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+
+.answer :is(th, td) {
+  padding: 6px 12px 6px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+
+.answer blockquote {
+  margin-left: 0;
+  margin-right: 0;
+  padding-left: 14px;
+  border-left: 1px solid var(--soft);
+  color: var(--soft);
+}
+
+.note {
+  font-size: 14px;
+  color: var(--soft);
+}
+
+.note.error {
+  color: var(--error);
+}
+
+.composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 12px var(--right) calc(12px + env(safe-area-inset-bottom)) var(--left);
+  border-top: 1px solid var(--line);
+}
+
+.composer textarea {
+  flex: 1;
+  min-width: 0;
+  max-height: 32dvh;
+  padding: 9px 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  resize: none;
+  field-sizing: content;
+}
+
+.composer:focus-within {
+  border-top-color: var(--ink);
+}
+
+/* 휴대폰에서는 이름을 눌러 두 답을 오갑니다. */
+@media (max-width: 760px) {
+  .answers {
+    grid-template-columns: 1fr;
+  }
+
+  .heads {
+    gap: 20px;
+  }
+
+  .head[data-provider="claude"],
+  .answer[data-provider] {
+    padding-left: 0;
+    padding-right: 0;
+    border-left: 0;
+  }
+
+  .head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+    margin-bottom: -1px;
+    border-bottom: 1px solid transparent;
+  }
+
+  /* 16px보다 작으면 iPhone이 화면을 확대합니다. */
+  select {
+    margin-left: -4px;
+    font-size: 16px;
+  }
+
+  .name {
+    width: 100%;
+    text-align: left;
+    color: var(--soft);
+  }
+
+  .name[aria-pressed="true"] {
+    color: var(--ink);
+  }
+
+  .head:has(.name[aria-pressed="true"]) {
+    border-bottom-color: var(--ink);
+  }
+
+  .turns[data-tab="chatgpt"] .answer[data-provider="claude"],
+  .turns[data-tab="claude"] .answer[data-provider="chatgpt"] {
+    display: none;
+  }
+}
