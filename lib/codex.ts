@@ -73,7 +73,7 @@ const doing = (name: string, args: Record<string, string>) =>
  * 평소에는 Codex의 도구를 모두 빼고 이 앱이 만든 도구만 줍니다. drawing일 때만 이미지 도구가 켜집니다.
  */
 export async function* runCodex(job: Job, drawing = false): AsyncGenerator<ChatEvent> {
-  const { model, dir, coding, signal } = job;
+  const { model, effort, dir, coding, signal } = job;
   const tools = coding ? FOLDER_TOOLS : [...FOLDER_TOOLS.filter((t) => t.name === "write_file"), IMAGE_TOOL];
   let send: (line: Line) => void = () => {};
   const lines = openTool("chatgpt", ARGS, dir, signal, (s) => {
@@ -166,6 +166,7 @@ export async function* runCodex(job: Job, drawing = false): AsyncGenerator<ChatE
             method: "turn/start",
             params: {
               threadId: line.result.thread.id,
+              effort,
               summary: "detailed",
               input: [
                 ...job.images.map((i) => ({ type: "localImage", path: i.path })),

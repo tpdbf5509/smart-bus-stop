@@ -1,4 +1,11 @@
-import { isKnownModel, PROVIDER_NAME, PROVIDERS, type Provider } from "./models";
+import {
+  isEffort,
+  isKnownModel,
+  PROVIDER_NAME,
+  PROVIDERS,
+  type Effort,
+  type Provider,
+} from "./models";
 
 export type Image = { mediaType: "image/jpeg"; data: string };
 
@@ -17,6 +24,7 @@ export type ChatRequest = {
   provider: Provider;
   model: string;
   messages: ChatMessage[];
+  effort: Effort;
   /** 코드 수정을 맡긴 내 컴퓨터의 폴더입니다. */
   folder?: string;
 };
@@ -38,6 +46,7 @@ export type Answer = {
   model: string;
   /** 오류나 안내 문구입니다. */
   note?: string;
+  effort?: Effort;
   /** AI가 공개한 사고 과정 요약입니다. */
   thinking?: string;
   /** 지금 하는 일입니다. */
@@ -206,11 +215,12 @@ export function parseChatRequest(
 ): { ok: true; value: ChatRequest } | { ok: false; message: string } {
   const bad = { ok: false as const, message: "요청 형식이 올바르지 않습니다." };
   if (typeof body !== "object" || body === null) return bad;
-  const { provider, model, messages, folder } = body as Record<string, unknown>;
+  const { provider, model, effort, messages, folder } = body as Record<string, unknown>;
   if (!PROVIDERS.includes(provider as Provider)) return bad;
   if (typeof model !== "string" || !isKnownModel(provider as Provider, model)) {
     return { ok: false, message: "지원하지 않는 모델입니다." };
   }
+  if (!isEffort(effort)) return bad;
   if (folder !== undefined && (typeof folder !== "string" || !folder)) return bad;
   if (!Array.isArray(messages) || messages.length === 0) return bad;
 
@@ -230,7 +240,7 @@ export function parseChatRequest(
   }
   if (clean.at(-1)?.role !== "user") return bad;
   if (total > MAX_TEXT_CHARS) return { ok: false, message: TOO_LONG };
-  return { ok: true, value: { provider: provider as Provider, model, messages: clean, folder } };
+  return { ok: true, value: { provider: provider as Provider, model, effort, messages: clean, folder } };
 }
 
 /** 줄 단위 JSON 스트림을 이벤트로 읽습니다. */

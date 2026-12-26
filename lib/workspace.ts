@@ -1,5 +1,5 @@
 import { writerOf, type Limit, type Slot, type Turn } from "./chat";
-import { isKnownModel, MODELS, PROVIDERS, type Provider } from "./models";
+import { isKnownModel, MODELS, PROVIDERS, type Efforts, type Provider } from "./models";
 
 export type Mode = "talk" | "compare" | "check" | "code";
 export type Project = {
@@ -26,6 +26,7 @@ export type Workspace = {
   chatId: string | null;
   mode: Mode;
   models: Record<Provider, string>;
+  efforts: Efforts;
   /** 한 달 예산과 이번 달 추정 요금입니다. 단위는 달러입니다. */
   budget: Record<Provider, number>;
   usage: Usage;
@@ -61,6 +62,7 @@ export function emptyWorkspace(): Workspace {
     rounds: 4,
     limits: {},
     models: { chatgpt: MODELS.chatgpt[0].id, claude: MODELS.claude[0].id },
+    efforts: {},
     budget: { chatgpt: 10, claude: 10 },
     usage: noUsage(thisMonth()),
   };
@@ -76,6 +78,7 @@ export function restore(saved: Workspace): Workspace {
     mode: ["talk", "compare", "check", "code"].includes(saved.mode) ? saved.mode : "check",
     rounds: saved.rounds ?? 4,
     limits: saved.limits ?? {},
+    efforts: saved.efforts ?? {},
     models,
     // 예전에 저장한 값에는 횟수와 토큰이 없습니다.
     usage: { ...noUsage(saved.usage.month), ...saved.usage },

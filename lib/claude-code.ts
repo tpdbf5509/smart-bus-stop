@@ -24,6 +24,7 @@ const claudeArgs = (job: Job) => [
   "--include-partial-messages",
   ...["--thinking-display", "summarized"],
   ...["--model", job.model],
+  ...["--effort", job.effort],
   ...["--system-prompt", instructions(job)],
   // 파일 도구만 켜고, 작업 폴더 밖은 읽지도 쓰지도 못하게 합니다.
   ...["--tools", toolsFor(job.coding).join(",")],

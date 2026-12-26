@@ -31,6 +31,7 @@ async function* streamChatGPT(req: ChatRequest, signal: AbortSignal): AsyncGener
             ]
           : m.content,
       })),
+      reasoning: { effort: req.effort },
       max_output_tokens: MAX_OUTPUT_TOKENS,
       store: false,
       stream: true,
@@ -81,6 +82,7 @@ async function* streamClaude(req: ChatRequest, signal: AbortSignal): AsyncGenera
     {
       model: req.model,
       max_tokens: MAX_OUTPUT_TOKENS,
+      output_config: { effort: req.effort },
       cache_control: { type: "ephemeral" },
       messages: req.messages.map((m) => ({
         role: m.role,

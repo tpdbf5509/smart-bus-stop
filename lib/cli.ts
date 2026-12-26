@@ -8,7 +8,7 @@ import { claudeLimits, runClaude } from "./claude-code";
 import { findTool, isWindows, toolEnv, TOOLS } from "./cli-path.mjs";
 import { codexLimits, runCodex } from "./codex";
 import { checkFolder, collectFiles } from "./folder";
-import { PROVIDER_NAME, type Provider } from "./models";
+import { PROVIDER_NAME, type Effort, type Provider } from "./models";
 
 /** 도구가 주고받는 JSON 한 줄입니다. */
 export type Line = Record<string, any>;
@@ -16,6 +16,7 @@ export type Line = Record<string, any>;
 /** 두 도구에 똑같이 넘기는 일감입니다. */
 export type Job = {
   model: string;
+  effort: Effort;
   prompt: string;
   images: { path: string; mediaType: string; data: string }[];
   /** 파일을 만들거나 고치는 폴더입니다. 도구는 이 밖을 볼 수 없습니다. */
@@ -129,7 +130,7 @@ export async function* streamFromTool(
   req: ChatRequest,
   signal: AbortSignal,
 ): AsyncGenerator<ChatEvent> {
-  const { provider, model, messages, folder } = req;
+  const { provider, model, effort, messages, folder } = req;
   if (!findTool(provider)) {
     const { name, install } = TOOLS[provider];
     yield {
@@ -155,6 +156,7 @@ export async function* streamFromTool(
     await Promise.all(images.map((i) => writeFile(i.path, i.data, "base64")));
     const job: Job = {
       model,
+      effort,
       prompt: transcript(messages),
       images,
       dir: folder ?? made,

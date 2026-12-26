@@ -54,6 +54,7 @@ const log = () => JSON.parse(readFileSync(join(bin, "log"), "utf8"));
 const ask = (provider: ChatRequest["provider"], images = false): ChatRequest => ({
   provider,
   model: provider === "claude" ? "claude-opus-5-6" : "gpt-6.2-sol",
+  effort: "xhigh",
   messages: [
     { role: "user", content: "첫 질문" },
     { role: "assistant", content: "첫 답" },
@@ -96,6 +97,7 @@ say({type:"result",is_error:false,stop_reason:"end_turn",usage:{input_tokens:3,o
     ]);
     const { args, input, key, cwd, files } = log();
     expect(args[args.indexOf("--tools") + 1]).toBe("Write");
+    expect(args[args.indexOf("--effort") + 1]).toBe("xhigh");
     expect(args).toContain("--safe-mode");
     expect(args).toContain("--restricted");
     expect(key).toBeNull();
@@ -124,6 +126,7 @@ ${FINISH}`),
     expect(args[args.indexOf("shell_tool") - 1]).toBe("--disable");
     const start = input.find((m: { method: string }) => m.method === "thread/start").params;
     expect(start).toMatchObject({ sandbox: "read-only", isolatedDynamicTools: true });
+    expect(input.at(-1).params.effort).toBe("xhigh");
     const [image, text] = input.at(-1).params.input;
     expect(existsSync(image.path)).toBe(false);
     expect(text.text).toContain("이어서 질문");

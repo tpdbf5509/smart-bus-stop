@@ -13,6 +13,7 @@ export function Menu({
   className,
   placement = "below",
   arrow,
+  quiet = !arrow,
   width = 264,
   name = label,
   after,
@@ -25,6 +26,8 @@ export function Menu({
   placement?: "above" | "below";
   /** 버튼 끝에 화살표를 보여 줍니다. */
   arrow?: boolean;
+  /** 버튼에 바탕색을 넣지 않습니다. */
+  quiet?: boolean;
   width?: number;
   /** 열린 창의 이름입니다. 없으면 버튼 이름을 씁니다. */
   name?: string;
@@ -49,7 +52,7 @@ export function Menu({
     >
       <Button
         className={className}
-        variant={arrow ? "secondary" : "ghost"}
+        variant={quiet ? "ghost" : "secondary"}
         size="lg"
         label={label}
         icon={icon}

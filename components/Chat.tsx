@@ -319,6 +319,10 @@ export function Chat({
           onFolder={() => setChoosing(true)}
           models={ws.models}
           onModel={(p, id) => setWs((w) => ({ ...w, models: { ...w.models, [p]: id } }))}
+          efforts={ws.efforts}
+          onEffort={(model, effort) =>
+            setWs((w) => ({ ...w, efforts: { ...w.efforts, [model]: effort } }))
+          }
           onSend={send}
           onStop={() => chat && stop(chat.id)}
         />

@@ -9,8 +9,9 @@ import { FolderOpen, Paperclip } from "lucide-react";
 import { useRef, useState, type KeyboardEvent } from "react";
 import { MAX_ATTACHMENTS, readAttachment } from "@/lib/attach";
 import type { Attachment } from "@/lib/chat";
-import { MODELS, PROVIDER_NAME, PROVIDERS, type Provider } from "@/lib/models";
+import { PROVIDER_NAME, PROVIDERS, type Effort, type Efforts, type Provider } from "@/lib/models";
 import type { Mode } from "@/lib/workspace";
+import { ModelMenu } from "./ModelMenu";
 import { ProviderIcon } from "./ProviderIcon";
 
 export function Composer({
@@ -22,6 +23,8 @@ export function Composer({
   onFolder,
   models,
   onModel,
+  efforts,
+  onEffort,
   onSend,
   onStop,
 }: {
@@ -35,6 +38,8 @@ export function Composer({
   onFolder: () => void;
   models: Record<Provider, string>;
   onModel: (provider: Provider, id: string) => void;
+  efforts: Efforts;
+  onEffort: (model: string, effort: Effort) => void;
   onSend: (prompt: string, targets: Provider[], attachments: Attachment[]) => void;
   onStop: () => void;
 }) {
@@ -187,15 +192,12 @@ export function Composer({
                   }
                 />
                 {on && (
-                  <Selector
-                    label={`${PROVIDER_NAME[p]} 모델`}
-                    isLabelHidden
-                    size="lg"
-                    variant="ghost"
-                    placement="above"
-                    options={MODELS[p].map((m) => ({ value: m.id, label: m.label }))}
-                    value={models[p]}
-                    onChange={(id) => onModel(p, id)}
+                  <ModelMenu
+                    provider={p}
+                    model={models[p]}
+                    efforts={efforts}
+                    onModel={(id) => onModel(p, id)}
+                    onEffort={onEffort}
                   />
                 )}
               </span>

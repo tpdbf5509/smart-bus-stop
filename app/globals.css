@@ -243,6 +243,21 @@ textarea {
   color: inherit;
 }
 
+/* 모델과 노력 */
+.model-menu {
+  display: grid;
+  gap: 14px;
+  padding: 10px;
+  font-size: 14px;
+}
+
+.model-menu > div:not(:first-child) {
+  display: grid;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
 /* 지금 하는 일과 사고 과정 */
 .thinking-button {
   align-self: flex-start;

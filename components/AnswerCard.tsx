@@ -5,6 +5,7 @@ import { ArrowRightLeft, Copy, RotateCcw } from "lucide-react";
 import { useState } from "react";
 import { writerOf, type Answer, type Slot } from "@/lib/chat";
 import {
+  EFFORT_LABEL,
   isKnownModel,
   modelLabel,
   otherProvider,
@@ -76,7 +77,10 @@ export function AnswerCard({
       <div className="card-head">
         <ProviderIcon provider={writer} size={22} />
         <h3>{heading}</h3>
-        <span className="model">{modelLabel(writer, answer.model)}</span>
+        <span className="model">
+          {modelLabel(writer, answer.model)}
+          {answer.effort && ` · 노력 ${EFFORT_LABEL[answer.effort]}`}
+        </span>
       </div>
 
       <Thinking answer={answer} />

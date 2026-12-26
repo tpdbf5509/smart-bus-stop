@@ -95,6 +95,7 @@ describe("parseChatRequest", () => {
   const ok = {
     provider: "claude",
     model: "claude-opus-5-6",
+    effort: "medium",
     messages: [{ role: "user", content: "안녕" }],
   };
 
@@ -104,6 +105,7 @@ describe("parseChatRequest", () => {
     null,
     { ...ok, provider: "other" },
     { ...ok, model: "gpt-6.2-sol" },
+    { ...ok, effort: "ultra" },
     { ...ok, messages: [] },
     { ...ok, messages: [null] },
     {

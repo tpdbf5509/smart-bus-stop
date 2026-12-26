@@ -20,7 +20,7 @@ import {
   type Slot,
   type Turn,
 } from "@/lib/chat";
-import { otherProvider, PROVIDER_NAME, type Provider } from "@/lib/models";
+import { effortOf, otherProvider, PROVIDER_NAME, type Provider } from "@/lib/models";
 import { addUsage, newId, saveWorkspace, type Workspace } from "@/lib/workspace";
 
 const DISCONNECTED = "연결이 끊겨 답을 다 받지 못했습니다.";
@@ -85,8 +85,9 @@ export function useChats(initial: Workspace, access: Access, onUnauthorized: () 
   ): Promise<Answer> {
     const provider = writerOf(slot);
     const model = ws.models[provider];
+    const effort = effortOf(provider, model, ws.efforts);
     const startedAt = Date.now();
-    let answer: Answer = { status: "streaming", text: "", model, startedAt };
+    let answer: Answer = { status: "streaming", text: "", model, effort, startedAt };
     const update = (change: Partial<Answer>) => {
       const next = { ...answer, ...change };
       if (next.status !== "streaming") {
@@ -114,7 +115,7 @@ export function useChats(initial: Workspace, access: Access, onUnauthorized: () 
       if (picture) question.images = [...(question.images ?? []), picture];
       const messages = historyFor(before, provider, question);
       const { folder } = turn;
-      const body = new Blob([JSON.stringify({ provider, model, messages, folder })]);
+      const body = new Blob([JSON.stringify({ provider, model, effort, messages, folder })]);
       if (body.size > MAX_BODY_BYTES) return update({ status: "error", note: TOO_LONG });
       const res = await fetch("/api/chat", {
         method: "POST",
