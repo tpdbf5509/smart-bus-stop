@@ -300,6 +300,19 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 
+.limit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.limit:hover {
+  color: var(--text);
+}
+
 .who {
   text-align: left;
 }

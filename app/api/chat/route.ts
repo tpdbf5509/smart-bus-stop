@@ -1,7 +1,7 @@
 import { checkPassword } from "@/lib/auth";
 import { parseChatRequest, type ChatEvent } from "@/lib/chat";
 import { PROVIDER_NAME } from "@/lib/models";
-import { API_KEY_ENV, describeError, streamAnswer } from "@/lib/providers";
+import { API_KEY_ENV, describeError, streamAnswer, usesSubscription } from "@/lib/providers";
 
 export const maxDuration = 300;
 
@@ -13,7 +13,7 @@ export async function POST(req: Request) {
   if (!parsed.ok) return Response.json({ message: parsed.message }, { status: 400 });
   const { provider } = parsed.value;
 
-  if (!process.env[API_KEY_ENV[provider]]) {
+  if (!usesSubscription() && !process.env[API_KEY_ENV[provider]]) {
     return Response.json(
       { message: `${PROVIDER_NAME[provider]} API 키가 없습니다. ${API_KEY_ENV[provider]}를 설정해 주세요.` },
       { status: 503 },

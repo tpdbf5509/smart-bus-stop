@@ -17,11 +17,13 @@ const SLOTS: Slot[] = [...PROVIDERS, "merged"];
 export function Chat({
   initial,
   access,
+  subscription,
   notice,
   onUnauthorized,
 }: {
   initial: Workspace;
   access: Access;
+  subscription: boolean;
   notice?: string;
   onUnauthorized: () => void;
 }) {
@@ -65,6 +67,7 @@ export function Chat({
     <div className="app">
       <Sidebar
         ws={ws}
+        subscription={subscription}
         open={sidebar}
         onClose={() => setSidebar(false)}
         onSelectProject={(projectId) => setWs((w) => ({ ...w, projectId, chatId: null }))}

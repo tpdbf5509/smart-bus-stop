@@ -1,6 +1,8 @@
 node_modules
 .next
 out
+ready
+all-ai.zip
 next-env.d.ts
 *.tsbuildinfo
 *.log

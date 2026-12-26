@@ -1,6 +1,6 @@
 "use client";
 
-import { Box, Check, MessageSquare, Plus, Settings, Trash2 } from "lucide-react";
+import { Box, Check, ExternalLink, MessageSquare, Plus, Settings, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { PROVIDER_NAME, PROVIDERS, type Provider } from "@/lib/models";
 import { applyTheme, currentTheme, type Theme } from "@/lib/theme";
@@ -8,10 +8,17 @@ import { thisMonth, type Workspace } from "@/lib/workspace";
 import { Menu } from "./Menu";
 import { runningIn } from "./useChats";
 
+/** 구독의 남은 한도를 보여 주는 공식 화면입니다. */
+const LIMITS: Record<Provider, string> = {
+  chatgpt: "https://chatgpt.com/settings/usage",
+  claude: "https://claude.ai/settings/usage",
+};
+
 const THEMES: Record<Theme, string> = { dark: "어두운 화면", light: "밝은 화면" };
 
 export function Sidebar({
   ws,
+  subscription,
   open,
   onClose,
   onSelectProject,
@@ -23,6 +30,8 @@ export function Sidebar({
   onBudget,
 }: {
   ws: Workspace;
+  /** 구독으로 쓰면 요금 대신 각 서비스의 한도 화면을 안내합니다. */
+  subscription: boolean;
   /** 좁은 화면에서만 씁니다. */
   open: boolean;
   onClose: () => void;
@@ -104,8 +113,16 @@ export function Sidebar({
         </nav>
 
         <div className="usage">
-          <p>이번 달 사용량</p>
+          <p>{subscription ? "구독 한도 확인" : "이번 달 사용량"}</p>
           {PROVIDERS.map((p) => {
+            if (subscription) {
+              return (
+                <a key={p} className="limit" href={LIMITS[p]} target="_blank" rel="noreferrer">
+                  {PROVIDER_NAME[p]}
+                  <ExternalLink size={14} aria-hidden />
+                </a>
+              );
+            }
             const percent = Math.round((costOf(ws, p) / ws.budget[p]) * 100);
             return (
               <div key={p} className="meter">
@@ -147,29 +164,33 @@ export function Sidebar({
                     {t === theme && <Check size={16} aria-hidden />}
                   </button>
                 ))}
-                {PROVIDERS.map((p) => (
-                  <label key={p}>
-                    {PROVIDER_NAME[p]} 월 예산
-                    <span>
-                      $
-                      <input
-                        type="number"
-                        min={1}
-                        step={1}
-                        defaultValue={ws.budget[p]}
-                        onChange={(e) => {
-                          const value = Number(e.target.value);
-                          if (value > 0) onBudget(p, value);
-                        }}
-                      />
-                    </span>
-                  </label>
-                ))}
-                <p className="hint">
-                  이번 달 추정 요금은 ChatGPT ${costOf(ws, "chatgpt").toFixed(2)}, Claude $
-                  {costOf(ws, "claude").toFixed(2)}입니다. 이 브라우저에서 쓴 것만 세고, 중간에 멈춘
-                  답은 빠집니다. 예산을 넘어도 막지는 않습니다.
-                </p>
+                {!subscription && (
+                  <>
+                    {PROVIDERS.map((p) => (
+                      <label key={p}>
+                        {PROVIDER_NAME[p]} 월 예산
+                        <span>
+                          $
+                          <input
+                            type="number"
+                            min={1}
+                            step={1}
+                            defaultValue={ws.budget[p]}
+                            onChange={(e) => {
+                              const value = Number(e.target.value);
+                              if (value > 0) onBudget(p, value);
+                            }}
+                          />
+                        </span>
+                      </label>
+                    ))}
+                    <p className="hint">
+                      이번 달 추정 요금은 ChatGPT ${costOf(ws, "chatgpt").toFixed(2)}, Claude $
+                      {costOf(ws, "claude").toFixed(2)}입니다. 이 브라우저에서 쓴 것만 세고, 중간에 멈춘
+                      답은 빠집니다. 예산을 넘어도 막지는 않습니다.
+                    </p>
+                  </>
+                )}
               </div>
             )}
           </Menu>

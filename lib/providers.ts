@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import OpenAI from "openai";
 import type { ChatEvent, ChatRequest } from "./chat";
+import { streamFromTool } from "./cli";
 import { estimateCost, PROVIDER_NAME, type Provider } from "./models";
 
 const MAX_OUTPUT_TOKENS = 32_000;
@@ -109,7 +110,12 @@ async function* streamClaude(req: ChatRequest, signal: AbortSignal): AsyncGenera
   };
 }
 
+/** 내 컴퓨터에서 구독으로 쓰는 중인지 봅니다. 인터넷에 올린 앱에서는 켜지지 않습니다. */
+export const usesSubscription = () =>
+  process.env.ALL_AI_LOCAL === "1" && process.env.ALL_AI_SOURCE === "subscription";
+
 export function streamAnswer(req: ChatRequest, signal: AbortSignal): AsyncGenerator<ChatEvent> {
+  if (usesSubscription()) return streamFromTool(req, signal);
   return req.provider === "chatgpt" ? streamChatGPT(req, signal) : streamClaude(req, signal);
 }
 
