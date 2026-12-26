@@ -62,6 +62,10 @@ API 키 없이 ChatGPT와 Claude 유료 구독으로 씁니다. 이 컴퓨터에
 
 Vercel에서 이 저장소를 가져오고 위 표의 환경 변수 세 개를 넣습니다. 구독으로는 인터넷에 올려 쓸 수 없습니다.
 
+## AI에게 코드 맡기기
+
+Claude Code에서 이 폴더를 열면 [ponytail](https://github.com/DietrichGebert/ponytail) 규칙이 함께 켜집니다. 필요한 만큼만 고치되 검증과 보안은 줄이지 않게 하는 규칙입니다. `/ponytail-review`는 바뀐 코드를, `/ponytail-audit`은 전체 코드를 점검합니다. `.claude/skills`에 5.4.0의 글 파일만 넣었고(MIT, 커밋 `c018488`), 훅과 작업 기록 기능은 뺐습니다. 앱이 하는 답에는 영향이 없습니다.
+
 ## 검사
 
 검사는 `npm run typecheck`, `npm test`, `npm run build`로 합니다.

@@ -38,7 +38,7 @@ const noUsage = (month: string): Usage => ({
 
 export const newId = () => crypto.randomUUID();
 
-export const thisMonth = (now = new Date()) =>
+const thisMonth = (now = new Date()) =>
   `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 
 export function emptyWorkspace(): Workspace {

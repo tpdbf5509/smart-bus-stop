@@ -16,6 +16,7 @@ type State =
       view: "chat";
       password: string;
       preview: boolean;
+      canSave: boolean;
       subscription: boolean;
       workspace: Workspace;
       notice?: string;
@@ -40,6 +41,7 @@ export function App() {
         view: "chat",
         password: "",
         preview: true,
+        canSave: false,
         subscription: false,
         workspace: sampleWorkspace(),
         notice: "미리보기입니다. 대화와 사용량은 예시이고, API 키를 연결하면 실제로 답합니다.",
@@ -56,14 +58,18 @@ export function App() {
       subscription: boolean;
       notice?: string;
     };
-    const workspace = await loadWorkspace().catch(emptyWorkspace);
+    // 열지 못한 대화를 빈 화면으로 덮어쓰지 않도록 이때는 저장하지 않습니다.
+    const saved = await loadWorkspace().catch(() => null);
     setState({
       view: "chat",
       password,
       preview: false,
+      canSave: saved !== null,
       subscription,
-      workspace,
-      notice,
+      workspace: saved ?? emptyWorkspace(),
+      notice: saved
+        ? notice
+        : "저장된 대화를 열지 못했습니다. 새로고침해 주세요. 지금 나누는 대화는 저장되지 않습니다.",
     });
   }, []);
 
@@ -77,7 +83,7 @@ export function App() {
   return (
     <Chat
       initial={state.workspace}
-      access={{ password: state.password, preview: state.preview }}
+      access={{ password: state.password, preview: state.preview, canSave: state.canSave }}
       subscription={state.subscription}
       notice={state.notice}
       onUnauthorized={() => {

@@ -155,7 +155,7 @@ function Row({
   const [asking, setAsking] = useState(false);
   return (
     <SideNavItem
-      className={asking ? "row asking" : "row"}
+      className="row"
       label={label}
       icon={icon}
       isSelected={current}

@@ -57,6 +57,7 @@ async function* streamChatGPT(req: ChatRequest, signal: AbortSignal): AsyncGener
         yield {
           type: "done",
           cost: cost(event.response.usage) ?? undefined,
+          tokens: event.response.usage?.total_tokens,
           note:
             event.response.incomplete_details?.reason === "max_output_tokens" ? TRUNCATED : REFUSED,
         };

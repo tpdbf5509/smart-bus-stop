@@ -21,7 +21,7 @@ import { addUsage, newId, saveWorkspace, type Workspace } from "@/lib/workspace"
 
 const DISCONNECTED = "연결이 끊겨 답을 다 받지 못했습니다.";
 
-export type Access = { password: string; preview: boolean };
+export type Access = { password: string; preview: boolean; canSave: boolean };
 
 /** 대화 상태와 AI 요청을 맡습니다. 다른 대화로 옮겨도 받던 답은 계속 받습니다. */
 export function useChats(initial: Workspace, access: Access, onUnauthorized: () => void) {
@@ -29,37 +29,35 @@ export function useChats(initial: Workspace, access: Access, onUnauthorized: () 
   const [saveFailed, setSaveFailed] = useState(false);
   const aborts = useRef(new Map<string, AbortController>());
 
+  // 답을 받는 동안에도 1초마다 저장합니다. 변경이 멈추기를 기다리면 긴 답을 받다 닫을 때 질문까지 잃습니다.
+  const latest = useRef(ws);
+  const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
-    if (access.preview) return;
-    const timer = setTimeout(() => {
-      saveWorkspace(ws).then(
+    latest.current = ws;
+    if (!access.canSave || saveTimer.current) return;
+    saveTimer.current = setTimeout(() => {
+      saveTimer.current = undefined;
+      saveWorkspace(latest.current).then(
         () => setSaveFailed(false),
         () => setSaveFailed(true),
       );
-    }, 400);
-    return () => clearTimeout(timer);
-  }, [ws, access.preview]);
+    }, 1000);
+  }, [ws, access.canSave]);
 
   useEffect(() => {
     const running = aborts.current;
     return () => running.forEach((a) => a.abort());
   }, []);
 
-  function patch(chatId: string, turnId: string, slot: Slot, change: Partial<Answer>) {
+  function setAnswers(
+    chatId: string,
+    turnId: string,
+    change: (now: Turn["answers"]) => Turn["answers"],
+  ) {
+    const inTurn = (t: Turn) => (t.id === turnId ? { ...t, answers: change(t.answers) } : t);
     setWs((w) => ({
       ...w,
-      chats: w.chats.map((c) =>
-        c.id !== chatId
-          ? c
-          : {
-              ...c,
-              turns: c.turns.map((t) =>
-                t.id !== turnId
-                  ? t
-                  : { ...t, answers: { ...t.answers, [slot]: { ...t.answers[slot], ...change } } },
-              ),
-            },
-      ),
+      chats: w.chats.map((c) => (c.id === chatId ? { ...c, turns: c.turns.map(inTurn) } : c)),
     }));
   }
 
@@ -75,9 +73,10 @@ export function useChats(initial: Workspace, access: Access, onUnauthorized: () 
     const model = ws.models[provider];
     let answer: Answer = { status: "streaming", text: "", model, note: undefined };
     const update = (change: Partial<Answer>) => {
-      answer = { ...answer, ...change };
-      patch(chatId, turn.id, slot, answer);
-      return answer;
+      const next = { ...answer, ...change };
+      answer = next;
+      setAnswers(chatId, turn.id, (now) => ({ ...now, [slot]: next }));
+      return next;
     };
     update({});
     if (access.preview) {
@@ -139,17 +138,11 @@ export function useChats(initial: Workspace, access: Access, onUnauthorized: () 
   /** 협업을 from 단계부터 차례로 이어 갑니다. 한 단계라도 끝내지 못하면 멈춥니다. */
   async function collaborate(chatId: string, before: Turn[], turn: Turn, from: Slot = "chatgpt") {
     const first = STEPS.indexOf(from);
-    const answers: Turn["answers"] = Object.fromEntries(
+    let answers: Turn["answers"] = Object.fromEntries(
       STEPS.slice(0, first).map((slot) => [slot, turn.answers[slot]]),
     );
-    setWs((w) => ({
-      ...w,
-      chats: w.chats.map((c) =>
-        c.id !== chatId
-          ? c
-          : { ...c, turns: c.turns.map((t) => (t.id === turn.id ? { ...t, answers } : t)) },
-      ),
-    }));
+    const kept = answers;
+    setAnswers(chatId, turn.id, () => kept);
     for (const slot of STEPS.slice(first)) {
       const now = { ...turn, answers };
       const text =
@@ -161,7 +154,7 @@ export function useChats(initial: Workspace, access: Access, onUnauthorized: () 
       if (text === null) return;
       const answer = await receive(chatId, before, now, slot, text);
       if (answer.status !== "done") return;
-      answers[slot] = answer;
+      answers = { ...answers, [slot]: answer };
     }
   }
 
