@@ -20,26 +20,35 @@
 
 ## 필요한 것
 
-API 키 두 개가 필요합니다. ChatGPT Plus나 Claude Pro 같은 구독과는 별개이며, 쓴 만큼 요금이 나옵니다.
+API 키가 필요합니다. 하나만 있으면 그 AI만 답합니다. ChatGPT Plus나 Claude Pro 같은 구독과는 별개이며, 쓴 만큼 요금이 나옵니다.
 
 | 이름 | 받는 곳 |
 |---|---|
 | `OPENAI_API_KEY` | https://platform.openai.com/api-keys |
 | `ANTHROPIC_API_KEY` | https://platform.claude.com/settings/keys |
-| `APP_PASSWORD` | 직접 정합니다. 12자 이상이어야 합니다. |
+| `APP_PASSWORD` | 인터넷에 올릴 때만 필요합니다. 12자 이상으로 직접 정합니다. |
 
 키는 서버에서만 씁니다. 코드에 적거나 커밋하지 마세요.
 두 서비스에서 월 사용 한도도 함께 정해 두는 것이 좋습니다. 이 앱에는 자체 사용량 제한이 없습니다.
 
-## 실행
+## 내 컴퓨터에서 쓰기 (Windows)
 
-Node.js 22 이상이 필요합니다.
+1. [Node.js](https://nodejs.org) LTS 버전을 설치합니다.
+2. 이 저장소의 ZIP을 내려받아 압축을 풉니다.
+3. 폴더 안의 `start.bat`을 두 번 누릅니다. 처음에는 준비에 몇 분 걸릴 수 있습니다.
+4. 검은 창에 API 키를 붙여 넣습니다. 브라우저에 앱이 열립니다.
 
-```bash
-npm install
-cp .env.example .env.local   # 값을 채웁니다
-npm run dev
-```
+쓰는 동안 검은 창을 닫지 마세요. 이 방법으로 켜면 비밀번호를 묻지 않고, 이 컴퓨터에서만 열립니다.
+키를 바꾸려면 폴더의 `.env.local` 파일을 지우고 다시 실행합니다.
+코드를 고쳐 저장하면 열려 있는 화면에 바로 반영됩니다.
+
+Mac과 Linux에서는 `npm install` 뒤에 `npm run local`을 실행합니다.
+
+## 인터넷에 올려 쓰기
+
+Vercel에서 이 저장소를 가져오고 위 표의 환경 변수 세 개를 넣습니다.
+
+## 검사
 
 검사는 `npm run typecheck`, `npm test`, `npm run build`로 합니다.
 
