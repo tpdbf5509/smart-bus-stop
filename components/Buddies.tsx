@@ -10,7 +10,7 @@ const SIZE = 128;
 /** 그림 한 칸에서 발끝과 머리끝이 놓인 높이입니다. */
 const FEET = SIZE * 0.97;
 const GRIP = SIZE * 0.05;
-const HOLD_MS = 3000;
+const HOLD_MS = 1500;
 /** 누르는 동안 이만큼 넘게 움직이면 잡기를 그만둡니다. */
 const SLIP = 14;
 /** 두 말풍선이 겹치지 않게 떨어지는 거리입니다. */

@@ -153,7 +153,7 @@ export function Sidebar({
                           />
                         </div>
                       ))}
-                      <p className="note">캐릭터를 3초 동안 누르고 있으면 들어 올릴 수 있습니다.</p>
+                      <p className="note">캐릭터를 1.5초 동안 누르고 있으면 들어 올릴 수 있습니다.</p>
                     </>
                   )}
                 </div>
