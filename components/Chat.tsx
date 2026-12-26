@@ -7,8 +7,8 @@ import { Kbd } from "@astryxdesign/core/Kbd";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Menu as MenuIcon, MessagesSquare, Search, UserRound } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
-import type { Slot, Turn } from "@/lib/chat";
-import { modelLabel, PROVIDER_NAME, type Provider } from "@/lib/models";
+import { TALK_LIMIT, type Slot, type Turn } from "@/lib/chat";
+import { modelLabel, PROVIDER_NAME, providerOf, type Provider } from "@/lib/models";
 import {
   modelChanges,
   newId,
@@ -23,16 +23,30 @@ import { FolderDialog } from "./FolderDialog";
 import { Jobs, Usage } from "./Status";
 import { SearchDialog } from "./SearchDialog";
 import { Sidebar } from "./Sidebar";
-import { runningIn, useChats, type Access } from "./useChats";
+import { modelFor, runningIn, useChats, type Access } from "./useChats";
 
-const MODES: Record<Mode, string> = { talk: "대화", compare: "비교", check: "검토", code: "코드" };
+const MODES: Record<Mode, string> = {
+  compare: "기본",
+  talk: "대화",
+  direct: "지시",
+  check: "검토",
+  code: "코드",
+};
 const count = new Intl.NumberFormat("ko-KR", { notation: "compact" });
 
 /** 답 위에 붙일 단계 이름입니다. 단계가 없는 질문은 AI 이름만 씁니다. */
 const STEP_TITLES: Partial<Record<NonNullable<Turn["kind"]>, Partial<Record<Slot, string>>>> = {
+  direct: { lead: "지시", work: "작업" },
   check: { chatgpt: "초안", claude: "검토와 최종안" },
   collaborate: { chatgpt: "초안", claude: "검토", merged: "최종안" },
 };
+
+/** 마지막 말을 지우고 그 자리부터 다시 하게 합니다. */
+function redo(turn: Turn, slot: Slot): Turn {
+  const answers = { ...turn.answers };
+  delete answers[slot];
+  return { ...turn, answers };
+}
 
 function ModelNotice({ provider, from, to }: ModelChange) {
   return (
@@ -56,11 +70,19 @@ export function Chat({
   notice?: string;
   onUnauthorized: () => void;
 }) {
-  const { ws, setWs, saveFailed, send, talkMore, forward, retry, stop, removeChat } = useChats(
-    initial,
-    access,
-    onUnauthorized,
-  );
+  const {
+    ws,
+    setWs,
+    saveFailed,
+    send,
+    talkMore,
+    pause,
+    pausing,
+    forward,
+    retry,
+    stop,
+    removeChat,
+  } = useChats(initial, access, onUnauthorized);
   const [searching, setSearching] = useState(false);
   const [sidebar, setSidebar] = useState(false);
   const [choosing, setChoosing] = useState(false);
@@ -73,7 +95,9 @@ export function Chat({
   const busy = runningIn(turns) > 0;
   const tokens = tokensOf(turns);
   const changes = modelChanges(turns, ws.models);
+  const talkingNow = busy && turns.at(-1)?.kind === "talk";
   const folder = ws.projects.find((p) => p.id === ws.projectId)?.folder;
+  const usableFolder = subscription ? folder : undefined;
 
   async function readLimits() {
     if (!subscription) return;
@@ -233,9 +257,9 @@ export function Chat({
               const going = last && busy;
               const titles = turn.kind && STEP_TITLES[turn.kind];
               const asked = Object.keys(turn.answers) as Slot[];
-              // 검토는 아직 오지 않은 차례도 미리 보여 줍니다.
-              const slots = going && turn.kind === "check" ? turn.steps! : asked;
-              // 비교만 두 열을 쓰고, 나머지는 가운데 한 열로 봅니다.
+              // 지시와 검토는 아직 오지 않은 차례도 미리 보여 줍니다.
+              const slots = going && turn.steps ? turn.steps : asked;
+              // 기본만 두 열을 쓰고, 나머지는 가운데 한 열로 봅니다.
               const wide = !turn.kind && slots.length > 1;
               const talking = turn.kind === "talk";
               const said = asked.filter((s) => turn.answers[s]?.status === "done").length;
@@ -269,13 +293,17 @@ export function Chat({
                             step={titles && j + 1}
                             title={titles?.[slot]}
                             answer={turn.answers[slot]}
+                            next={providerOf(modelFor(ws, slot))}
                             onRetry={
                               // 예전 협업은 다시 받을 수 없고, 대화는 마지막 말만 다시 받습니다.
                               last &&
                               !busy &&
                               turn.kind !== "collaborate" &&
                               (!talking || j === slots.length - 1)
-                                ? () => retry(chat.id, turn, slot)
+                                ? () =>
+                                    talking
+                                      ? talkMore(chat.id, redo(turn, slot), 1)
+                                      : retry(chat.id, turn, slot)
                                 : undefined
                             }
                             onForward={
@@ -289,21 +317,28 @@ export function Chat({
                       {talking && last && (
                         <div className="talk-more" ref={talkEnd}>
                           {busy ? (
-                            <span className="note">
-                              {turn.steps!.length}번 중 {said + 1}번째 말을 하고 있습니다
-                            </span>
+                            <span className="note">{said + 1}번째 말을 하고 있습니다</span>
                           ) : (
-                            <Button
-                              label="대화 이어 가기"
-                              size="lg"
-                              icon={<MessagesSquare size={17} aria-hidden />}
-                              onClick={() => talkMore(chat.id, turn)}
-                            />
+                            <>
+                              {said > 0 && said % TALK_LIMIT === 0 && (
+                                <p className="note">
+                                  한도를 아끼려고 {TALK_LIMIT}번째 말에서 쉬고 있습니다
+                                </p>
+                              )}
+                              <Button
+                                label="대화 이어 가기"
+                                size="lg"
+                                icon={<MessagesSquare size={17} aria-hidden />}
+                                onClick={() => talkMore(chat.id, turn)}
+                              />
+                            </>
                           )}
                         </div>
                       )}
                     </div>
-                    {last && !busy && changes.now.map((c) => <ModelNotice key={c.provider} {...c} />)}
+                    {last &&
+                      (!busy || talking) &&
+                      changes.now.map((c) => <ModelNotice key={c.provider} {...c} />)}
                   </section>
                 </Fragment>
               );
@@ -313,8 +348,9 @@ export function Chat({
         <Composer
           busy={busy}
           mode={ws.mode}
-          rounds={ws.rounds}
-          onRounds={(rounds) => setWs((w) => ({ ...w, rounds }))}
+          roles={ws.roles}
+          onRoles={(roles) => setWs((w) => ({ ...w, roles }))}
+          canFolder={subscription}
           folder={folder}
           onFolder={() => setChoosing(true)}
           models={ws.models}
@@ -323,8 +359,10 @@ export function Chat({
           onEffort={(model, effort) =>
             setWs((w) => ({ ...w, efforts: { ...w.efforts, [model]: effort } }))
           }
-          onSend={send}
+          onSend={(prompt, targets, files) => send(prompt, targets, files, usableFolder)}
           onStop={() => chat && stop(chat.id)}
+          onPause={chat && talkingNow ? () => pause(chat.id) : undefined}
+          pausing={!!chat && pausing.includes(chat.id)}
         />
       </div>
 

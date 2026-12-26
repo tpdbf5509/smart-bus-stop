@@ -9,31 +9,40 @@ import {
   modelLabel,
   MODELS,
   PROVIDER_NAME,
+  providerOf,
   type Effort,
   type Efforts,
   type Provider,
 } from "@/lib/models";
 import { Menu } from "./Menu";
+import { ProviderIcon } from "./ProviderIcon";
 
 /** 모델과 그 모델의 노력을 고르는 창입니다. 노력은 모델마다 따로 기억합니다. */
 export function ModelMenu({
-  provider,
+  providers,
+  role,
   model,
   efforts,
   onModel,
   onEffort,
 }: {
-  provider: Provider;
+  /** 고를 수 있는 AI입니다. */
+  providers: Provider[];
+  /** 이 모델이 맡는 일입니다. */
+  role?: string;
   model: string;
   efforts: Efforts;
   onModel: (id: string) => void;
   onEffort: (model: string, effort: Effort) => void;
 }) {
+  const provider = providerOf(model);
+  const title = `${role ?? PROVIDER_NAME[provider]} 모델`;
   const effort = effortOf(provider, model, efforts);
   return (
     <Menu
-      name={`${PROVIDER_NAME[provider]} 모델과 노력`}
-      label={`${modelLabel(provider, model)} · ${EFFORT_LABEL[effort]}`}
+      name={`${title}과 노력`}
+      icon={role && <ProviderIcon provider={provider} size={18} />}
+      label={`${role ? `${role} ` : ""}${modelLabel(provider, model)} · ${EFFORT_LABEL[effort]}`}
       placement="above"
       width={360}
       quiet
@@ -41,19 +50,19 @@ export function ModelMenu({
     >
       {() => (
         <div className="model-menu">
-          <RadioList label={`${PROVIDER_NAME[provider]} 모델`} value={model} onChange={onModel}>
-            {MODELS[provider].map((m) => (
-              <RadioListItem
-                key={m.id}
-                value={m.id}
-                label={m.label}
-                endContent={
-                  <span className="note">
-                    {EFFORT_LABEL[effortOf(provider, m.id, efforts)]}
-                  </span>
-                }
-              />
-            ))}
+          <RadioList label={title} value={model} onChange={onModel}>
+            {providers.flatMap((p) =>
+              MODELS[p].map((m) => (
+                <RadioListItem
+                  key={m.id}
+                  value={m.id}
+                  label={m.label}
+                  endContent={
+                    <span className="note">{EFFORT_LABEL[effortOf(p, m.id, efforts)]}</span>
+                  }
+                />
+              )),
+            )}
           </RadioList>
           <div>
             <p>{modelLabel(provider, model)}의 노력</p>

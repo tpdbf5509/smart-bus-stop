@@ -2,23 +2,23 @@
 
 import { Button } from "@astryxdesign/core/Button";
 import { ChatComposer, ChatSendButton } from "@astryxdesign/core/Chat";
-import { Selector } from "@astryxdesign/core/Selector";
 import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import { Token } from "@astryxdesign/core/Token";
-import { FolderOpen, Paperclip } from "lucide-react";
+import { FolderOpen, Paperclip, Pause } from "lucide-react";
 import { useRef, useState, type KeyboardEvent } from "react";
 import { MAX_ATTACHMENTS, readAttachment } from "@/lib/attach";
 import type { Attachment } from "@/lib/chat";
 import { PROVIDER_NAME, PROVIDERS, type Effort, type Efforts, type Provider } from "@/lib/models";
-import type { Mode } from "@/lib/workspace";
+import type { Mode, Roles } from "@/lib/workspace";
 import { ModelMenu } from "./ModelMenu";
 import { ProviderIcon } from "./ProviderIcon";
 
 export function Composer({
   busy,
   mode,
-  rounds,
-  onRounds,
+  roles,
+  onRoles,
+  canFolder,
   folder,
   onFolder,
   models,
@@ -27,12 +27,15 @@ export function Composer({
   onEffort,
   onSend,
   onStop,
+  onPause,
+  pausing,
 }: {
   busy: boolean;
   mode: Mode;
-  /** 두 AI의 대화에서 한 번에 오갈 말의 수입니다. */
-  rounds: number;
-  onRounds: (rounds: number) => void;
+  roles: Roles;
+  onRoles: (roles: Roles) => void;
+  /** 내 컴퓨터의 폴더를 쓸 수 있는지 나타냅니다. */
+  canFolder: boolean;
   /** 코드 수정을 맡길 폴더입니다. */
   folder?: string;
   onFolder: () => void;
@@ -42,6 +45,9 @@ export function Composer({
   onEffort: (model: string, effort: Effort) => void;
   onSend: (prompt: string, targets: Provider[], attachments: Attachment[]) => void;
   onStop: () => void;
+  /** 두 AI가 이야기하는 중에만 있습니다. */
+  onPause?: () => void;
+  pausing: boolean;
 }) {
   const [value, setValue] = useState("");
   const [picked, setPicked] = useState<Provider[]>(PROVIDERS);
@@ -109,13 +115,15 @@ export function Composer({
           placeholder={
             mode === "talk"
               ? "두 AI가 이야기할 주제"
-              : mode === "check"
-                ? "ChatGPT가 초안을 쓰고 Claude가 검토해 최종안을 씁니다"
-                : mode === "code"
-                  ? `${PROVIDER_NAME[coder]}에게 맡길 코드 수정`
-                  : targets.length === 2
-                ? "두 AI에게 함께 묻기"
-                : `${PROVIDER_NAME[targets[0]]}에게 묻기`
+              : mode === "direct"
+                ? "맡길 일"
+                : mode === "check"
+                  ? "ChatGPT가 초안을 쓰고 Claude가 검토해 최종안을 씁니다"
+                  : mode === "code"
+                    ? `${PROVIDER_NAME[coder]}에게 맡길 코드 수정`
+                    : targets.length === 2
+                      ? "두 AI에게 함께 묻기"
+                      : `${PROVIDER_NAME[targets[0]]}에게 묻기`
           }
           rows={1}
           value={value}
@@ -142,29 +150,44 @@ export function Composer({
             icon={<Paperclip size={18} aria-hidden />}
             onClick={() => input.current?.click()}
           />
-          {mode === "code" && (
+          {onPause && (
+            <Button
+              size="lg"
+              label={pausing ? "이번 말이 끝나면 멈춥니다" : "다음 대화에서 멈추기"}
+              icon={<Pause size={17} aria-hidden />}
+              isDisabled={pausing}
+              onClick={onPause}
+            />
+          )}
+          {canFolder && !onPause && ["talk", "direct", "code"].includes(mode) && (
             <Button
               variant="ghost"
               size="lg"
-              label={folder ? `폴더 ${folder.split(/[\\/]/).pop()}` : "폴더 고르기"}
+              label={
+                folder
+                  ? `폴더 ${folder.split(/[\\/]/).pop()}`
+                  : mode === "code"
+                    ? "폴더 고르기"
+                    : "코드 폴더"
+              }
               tooltip={folder}
               icon={<FolderOpen size={18} aria-hidden />}
               onClick={onFolder}
             />
           )}
-          {mode === "talk" && (
-            <Selector
-              label="오가는 말의 수"
-              isLabelHidden
-              size="lg"
-              variant="ghost"
-              placement="above"
-              options={[2, 4, 6].map((n) => ({ value: String(n), label: `${n}번 주고받기` }))}
-              value={String(rounds)}
-              onChange={(n) => onRounds(Number(n))}
-            />
-          )}
-          {PROVIDERS.map((p) => {
+          {mode === "direct" &&
+            (["lead", "work"] as const).map((role) => (
+              <ModelMenu
+                key={role}
+                role={role === "lead" ? "지시" : "작업"}
+                providers={PROVIDERS}
+                model={roles[role]}
+                efforts={efforts}
+                onModel={(id) => onRoles({ ...roles, [role]: id })}
+                onEffort={onEffort}
+              />
+            ))}
+          {(mode === "direct" ? [] : PROVIDERS).map((p) => {
             const on = targets.includes(p);
             // 적어도 한 AI에는 물어야 합니다.
             const fixed = both || (on && targets.length === 1);
@@ -193,7 +216,7 @@ export function Composer({
                 />
                 {on && (
                   <ModelMenu
-                    provider={p}
+                    providers={[p]}
                     model={models[p]}
                     efforts={efforts}
                     onModel={(id) => onModel(p, id)}

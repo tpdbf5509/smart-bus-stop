@@ -23,6 +23,10 @@ export type Job = {
   dir: string;
   /** 사용자의 폴더에서 코드를 고치는 중인지 나타냅니다. */
   coding: boolean;
+  /** 읽기 도구만 줍니다. */
+  readOnly: boolean;
+  /** 이미지를 그릴 때 쓰는 빈 폴더입니다. */
+  temp: string;
   signal: AbortSignal;
 };
 
@@ -40,10 +44,18 @@ export function transcript(messages: ChatMessage[]): string {
 }
 
 // 채팅의 임시 폴더 주소는 매번 달라서 넣지 않습니다. 넣으면 AI가 저장해 둔 앞부분을 다시 쓰지 못합니다.
-export const instructions = ({ dir, coding }: Pick<Job, "dir" | "coding">) =>
+export const instructions = ({
+  dir,
+  coding,
+  readOnly,
+}: Pick<Job, "dir" | "coding" | "readOnly">) =>
   coding
-    ? `당신은 사용자의 코드를 고치는 AI입니다. 작업 폴더는 ${dir} 이고 이 밖은 볼 수 없습니다. 먼저 관련 파일을 읽고, 부탁받은 일에 필요한 만큼만 고치세요. 명령은 실행할 수 없습니다. 끝나면 무엇을 왜 고쳤는지 짧게 알려 주세요. 사용자가 쓴 언어로 답하세요.`
-    : `당신은 채팅으로 답하는 AI입니다. 글로 답하세요. 사용자가 파일로 받기를 원할 때만 현재 작업 폴더에 글로 된 파일(코드, csv, md, html, svg 등)을 만드세요. 만든 파일은 사용자에게 내려받기 버튼으로 전달됩니다. 폴더 주소는 답에 적지 마세요. 사용자가 쓴 언어로 답하세요.`;
+    ? readOnly
+      ? `작업 폴더는 ${dir} 이고 이 밖은 볼 수 없습니다. 파일을 읽을 수만 있고 고칠 수 없습니다. 사용자가 쓴 언어로 답하세요.`
+      : `당신은 사용자의 코드 작업을 돕는 AI입니다. 작업 폴더는 ${dir} 이고 이 밖은 볼 수 없습니다. 먼저 관련 파일을 읽고, 부탁받은 일에 필요한 만큼만 고치세요. 고칠 일이 없으면 글로만 답하세요. 명령은 실행할 수 없습니다. 끝나면 무엇을 왜 고쳤는지 짧게 알려 주세요. 사용자가 쓴 언어로 답하세요.`
+    : readOnly
+      ? "당신은 채팅으로 답하는 AI입니다. 글로만 답하세요. 사용자가 쓴 언어로 답하세요."
+      : `당신은 채팅으로 답하는 AI입니다. 글로 답하세요. 사용자가 파일로 받기를 원할 때만 현재 작업 폴더에 글로 된 파일(코드, csv, md, html, svg 등)을 만드세요. 만든 파일은 사용자에게 내려받기 버튼으로 전달됩니다. 폴더 주소는 답에 적지 마세요. 사용자가 쓴 언어로 답하세요.`;
 
 /** 도구가 낸 오류를 바로 조치할 수 있는 문장으로 바꿉니다. */
 export function describeToolError(provider: Provider, detail: string): string {
@@ -130,7 +142,7 @@ export async function* streamFromTool(
   req: ChatRequest,
   signal: AbortSignal,
 ): AsyncGenerator<ChatEvent> {
-  const { provider, model, effort, messages, folder } = req;
+  const { provider, model, effort, messages, folder, readOnly = false } = req;
   if (!findTool(provider)) {
     const { name, install } = TOOLS[provider];
     yield {
@@ -152,7 +164,10 @@ export async function* streamFromTool(
     await mkdir(made);
     const images = messages
       .flatMap((m) => m.images ?? [])
-      .map((image, i) => ({ ...image, path: join(/* turbopackIgnore: true */ temp, `${i + 1}.${image.mediaType.slice(6)}`) }));
+      .map((image, i) => ({
+        ...image,
+        path: join(/* turbopackIgnore: true */ temp, `${i + 1}.${image.mediaType.slice(6)}`),
+      }));
     await Promise.all(images.map((i) => writeFile(i.path, i.data, "base64")));
     const job: Job = {
       model,
@@ -161,6 +176,8 @@ export async function* streamFromTool(
       images,
       dir: folder ?? made,
       coding: !!folder,
+      readOnly,
+      temp: made,
       signal,
     };
     for await (const event of provider === "claude" ? runClaude(job) : runCodex(job)) {
@@ -172,7 +189,9 @@ export async function* streamFromTool(
     }
   } finally {
     // Windows는 도구가 꺼지기 전에 폴더를 지우지 못하므로 몇 번 더 시도합니다.
-    await rm(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
+    await rm(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(
+      () => {},
+    );
   }
 }
 

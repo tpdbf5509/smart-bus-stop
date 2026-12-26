@@ -157,6 +157,21 @@ ${FINISH}`),
     expect(log().input.at(-1).result.success).toBe(false);
   });
 
+  it("지시하는 AI에게는 읽기 도구만 준다", async () => {
+    const folder = join(bin, "proj");
+    mkdirSync(folder);
+    fake("claude", `on = () => say({type:"result",is_error:false});`);
+    await collect({ ...ask("claude"), folder, readOnly: true });
+    const { args } = log();
+    expect(args[args.indexOf("--tools") + 1]).toBe("Read,Glob,Grep");
+
+    const write = { tool: "write_file", arguments: { path: "a.js", content: "x" } };
+    fake("codex", codex(`say({ id: 50, method: "item/tool/call", params: ${JSON.stringify(write)} });`, FINISH));
+    await collect({ ...ask("chatgpt"), folder, readOnly: true });
+    expect(log().input.at(-1).result.success).toBe(false);
+    expect(existsSync(join(folder, "a.js"))).toBe(false);
+  });
+
   it("ChatGPT가 그린 이미지를 파일로 받는다", async () => {
     fake(
       "codex",
@@ -179,7 +194,7 @@ ${FINISH}`),
   it("허락하지 않은 작업을 하려 하면 막는다", async () => {
     fake("codex", codex(`n("item/started", { item: { type: "commandExecution" } });`));
     expect((await collect(ask("chatgpt")))[0].type).toBe("error");
-    const read = claudeReader({ dir: "/x", coding: false });
+    const read = claudeReader({ dir: "/x", coding: false, readOnly: false });
     expect(read({ type: "system", subtype: "init", tools: ["Bash"] })[0].type).toBe("error");
   });
 
@@ -217,7 +232,7 @@ ${FINISH}`),
 });
 
 it("Claude가 고친 곳을 폴더 안 주소와 줄로 알린다", () => {
-  const read = claudeReader({ dir: "/work", coding: true });
+  const read = claudeReader({ dir: "/work", coding: true, readOnly: false });
   const patch = [{ newStart: 7, lines: ["-a", "+b"] }];
   expect(
     read({ type: "user", tool_use_result: { filePath: "/work/src/a.js", structuredPatch: patch } }),

@@ -25,7 +25,8 @@ export function FolderDialog({
   initial?: string;
   password: string;
   onClose: () => void;
-  onPick: (folder: string) => void;
+  /** 값이 없으면 연결한 폴더를 뺍니다. */
+  onPick: (folder?: string) => void;
 }) {
   const [listing, setListing] = useState<Listing>();
   const [path, setPath] = useState(initial ?? "");
@@ -100,6 +101,15 @@ export function FolderDialog({
         </p>
       )}
       <div className="dialog-actions">
+        {initial && (
+          <Button
+            className="dialog-start"
+            label="폴더 빼기"
+            variant="ghost"
+            size="lg"
+            onClick={() => onPick()}
+          />
+        )}
         <Button label="취소" variant="ghost" size="lg" onClick={onClose} />
         <Button
           label="이 폴더 쓰기"

@@ -85,6 +85,9 @@ const findModel = (provider: Provider, id: string) => MODELS[provider].find((m) 
 
 export const isKnownModel = (provider: Provider, id: string) => !!findModel(provider, id);
 
+export const providerOf = (id: string): Provider =>
+  isKnownModel("claude", id) ? "claude" : "chatgpt";
+
 export const modelLabel = (provider: Provider, id: string) => findModel(provider, id)?.label ?? id;
 
 export const effortOf = (provider: Provider, id: string, efforts: Efforts): Effort =>

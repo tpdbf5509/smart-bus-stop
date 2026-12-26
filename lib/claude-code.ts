@@ -4,7 +4,8 @@ import type { ChatEvent, Limit } from "./chat";
 import { describeToolError, instructions, openTool, type Job, type Line } from "./cli";
 import { diffLines } from "./folder";
 
-const TOOLS = ["Read", "Glob", "Grep", "Edit", "Write"];
+const READ = ["Read", "Glob", "Grep"];
+const WRITE = ["Edit", "Write"];
 
 const COMMON = [
   "-p",
@@ -17,7 +18,9 @@ const COMMON = [
 ];
 
 /** 도구 설명도 질문마다 토큰으로 나갑니다. 채팅에는 파일을 만드는 도구 하나만 줍니다. */
-const toolsFor = (coding: boolean) => (coding ? TOOLS : ["Write"]);
+type Allowed = Pick<Job, "coding" | "readOnly">;
+const toolsFor = ({ coding, readOnly }: Allowed) =>
+  coding ? (readOnly ? READ : [...READ, ...WRITE]) : readOnly ? [] : ["Write"];
 
 const claudeArgs = (job: Job) => [
   ...COMMON,
@@ -27,7 +30,7 @@ const claudeArgs = (job: Job) => [
   ...["--effort", job.effort],
   ...["--system-prompt", instructions(job)],
   // 파일 도구만 켜고, 작업 폴더 밖은 읽지도 쓰지도 못하게 합니다.
-  ...["--tools", toolsFor(job.coding).join(",")],
+  ...["--tools", toolsFor(job).join(",")],
   "--restricted",
   ...["--permission-mode", "acceptEdits"],
   ...["--permission-prompts", "none"],
@@ -44,21 +47,27 @@ const tokensIn = (u: Record<string, number>) =>
   (u.cache_creation_input_tokens ?? 0);
 
 /** Claude Code가 보내는 줄을 차례로 읽는 함수를 만듭니다. */
-export function claudeReader({ dir, coding }: Pick<Job, "dir" | "coding">) {
+export function claudeReader(job: Allowed & Pick<Job, "dir">) {
+  const { dir, coding } = job;
   const short = (path = "") => relative(dir, path).split(sep).join("/");
   const seen = { text: false, thinking: false };
 
   return (line: Line): ChatEvent[] => {
     if (line.type === "system" && line.subtype === "init") {
-      const extra = (line.tools ?? []).filter((t: string) => !toolsFor(coding).includes(t));
+      const extra = (line.tools ?? []).filter((t: string) => !toolsFor(job).includes(t));
       if (!extra.length) return [];
-      return [{ type: "error", message: "Claude Code의 다른 도구가 꺼지지 않아 답을 받지 않았습니다." }];
+      return [
+        { type: "error", message: "Claude Code의 다른 도구가 꺼지지 않아 답을 받지 않았습니다." },
+      ];
     }
 
     if (line.type === "stream_event") {
       const { type, content_block: block, delta } = line.event ?? {};
       // 도구를 쓴 뒤 이어지는 글은 문단을 나눕니다.
-      if (type === "content_block_start" && (block?.type === "text" || block?.type === "thinking")) {
+      if (
+        type === "content_block_start" &&
+        (block?.type === "text" || block?.type === "thinking")
+      ) {
         const kind = block.type as "text" | "thinking";
         const again = seen[kind];
         seen[kind] = true;
@@ -73,7 +82,11 @@ export function claudeReader({ dir, coding }: Pick<Job, "dir" | "coding">) {
       return (line.message?.content ?? []).flatMap((block: Line): ChatEvent[] => {
         if (block.type !== "tool_use") return [];
         const { file_path, pattern } = block.input ?? {};
-        const path = coding ? short(file_path) : String(file_path ?? "").split(/[\\/]/).pop();
+        const path = coding
+          ? short(file_path)
+          : String(file_path ?? "")
+              .split(/[\\/]/)
+              .pop();
         const text = {
           Read: `${path} 읽는 중`,
           Edit: `${path} 고치는 중`,

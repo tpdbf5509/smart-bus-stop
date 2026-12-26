@@ -30,7 +30,13 @@ const ARGS = [
 ];
 
 /** Codex가 허락하지 않은 일을 하려 할 때 나오는 항목입니다. 보이면 바로 멈춥니다. */
-const ACTIONS = ["commandExecution", "fileChange", "mcpToolCall", "webSearch", "collabAgentToolCall"];
+const ACTIONS = [
+  "commandExecution",
+  "fileChange",
+  "mcpToolCall",
+  "webSearch",
+  "collabAgentToolCall",
+];
 
 const IMAGE_TOOL = {
   name: "make_image",
@@ -55,7 +61,15 @@ const hello = {
 
 const windowsOf = (r?: Line): Limit[] =>
   [r?.primary, r?.secondary].flatMap((w) =>
-    w ? [{ minutes: w.windowDurationMins ?? 0, used: w.usedPercent, resetsAt: w.resetsAt ?? undefined }] : [],
+    w
+      ? [
+          {
+            minutes: w.windowDurationMins ?? 0,
+            used: w.usedPercent,
+            resetsAt: w.resetsAt ?? undefined,
+          },
+        ]
+      : [],
   );
 
 const doing = (name: string, args: Record<string, string>) =>
@@ -73,8 +87,13 @@ const doing = (name: string, args: Record<string, string>) =>
  * 평소에는 Codex의 도구를 모두 빼고 이 앱이 만든 도구만 줍니다. drawing일 때만 이미지 도구가 켜집니다.
  */
 export async function* runCodex(job: Job, drawing = false): AsyncGenerator<ChatEvent> {
-  const { model, effort, dir, coding, signal } = job;
-  const tools = coding ? FOLDER_TOOLS : [...FOLDER_TOOLS.filter((t) => t.name === "write_file"), IMAGE_TOOL];
+  const { model, effort, dir, coding, readOnly, temp, signal } = job;
+  const allowed = [
+    ...(coding ? ["list_files", "search_text", "read_file"] : []),
+    ...(readOnly ? [] : ["write_file", "make_image"]),
+    ...(coding && !readOnly ? ["edit_file"] : []),
+  ];
+  const tools = [...FOLDER_TOOLS, IMAGE_TOOL].filter((t) => allowed.includes(t.name));
   let send: (line: Line) => void = () => {};
   const lines = openTool("chatgpt", ARGS, dir, signal, (s) => {
     send = s;
@@ -108,7 +127,10 @@ export async function* runCodex(job: Job, drawing = false): AsyncGenerator<ChatE
           if (p.tool === "make_image") {
             output = "이미지를 만들지 못했습니다.";
             success = false;
-            for await (const e of runCodex({ ...job, prompt: args.prompt }, true)) {
+            for await (const e of runCodex(
+              { ...job, dir: temp, coding: false, prompt: args.prompt },
+              true,
+            )) {
               if (e.type === "file") {
                 output = "이미지를 만들어 사용자에게 보여 줬습니다.";
                 success = true;
@@ -185,9 +207,7 @@ export async function* runCodex(job: Job, drawing = false): AsyncGenerator<ChatE
       switch (method) {
         case "item/started": {
           const kind = { agentMessage: "text", reasoning: "thinking" }[p.item.type as string] as
-            | "text"
-            | "thinking"
-            | undefined;
+            "text" | "thinking" | undefined;
           if (!kind) break;
           if (seen[kind]) yield { type: kind === "text" ? "delta" : "thinking", text: "\n\n" };
           seen[kind] = true;
@@ -205,9 +225,13 @@ export async function* runCodex(job: Job, drawing = false): AsyncGenerator<ChatE
         case "item/completed": {
           const { type, result, savedPath, failure } = p.item;
           if (type !== "imageGeneration") break;
-          const data = result || (savedPath && (await readFile(savedPath, "base64").catch(() => "")));
+          const data =
+            result || (savedPath && (await readFile(savedPath, "base64").catch(() => "")));
           if (!data) {
-            yield { type: "error", message: describeToolError("chatgpt", failure?.message ?? "이미지 만들기 실패") };
+            yield {
+              type: "error",
+              message: describeToolError("chatgpt", failure?.message ?? "이미지 만들기 실패"),
+            };
             return;
           }
           drawn += 1;

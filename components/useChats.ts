@@ -5,14 +5,17 @@ import { readAttachment } from "@/lib/attach";
 import {
   CHECK_STEPS,
   checkPrompt,
+  DIRECT_STEPS,
   historyFor,
+  leadPrompt,
   MAX_BODY_BYTES,
   questionOf,
   readEvents,
   reviewPrompt,
+  TALK_LIMIT,
   talkPrompt,
-  talkSteps,
   TOO_LONG,
+  workPrompt,
   writerOf,
   type Answer,
   type Attachment,
@@ -20,7 +23,7 @@ import {
   type Slot,
   type Turn,
 } from "@/lib/chat";
-import { effortOf, otherProvider, PROVIDER_NAME, type Provider } from "@/lib/models";
+import { effortOf, otherProvider, PROVIDER_NAME, providerOf, type Provider } from "@/lib/models";
 import { addUsage, newId, saveWorkspace, type Workspace } from "@/lib/workspace";
 
 const DISCONNECTED = "연결이 끊겨 답을 다 받지 못했습니다.";
@@ -28,8 +31,8 @@ const DISCONNECTED = "연결이 끊겨 답을 다 받지 못했습니다.";
 export type Access = { password: string; preview: boolean; canSave: boolean };
 
 /** 바로 앞에서 만든 그림을 돌려줍니다. "여기서 색만 바꿔 줘" 같은 부탁에 씁니다. */
-async function lastPicture(before: Turn[]): Promise<Image | undefined> {
-  const files = Object.values(before.at(-1)?.answers ?? {}).flatMap((a) => a.files ?? []);
+async function lastPicture(turns: Turn[]): Promise<Image | undefined> {
+  const files = turns.flatMap((t) => Object.values(t.answers)).flatMap((a) => a.files ?? []);
   const file = files.findLast((f) => f.mediaType.startsWith("image/"));
   if (!file) return;
   const blob = await (await fetch(`data:${file.mediaType};base64,${file.data}`)).blob();
@@ -37,11 +40,22 @@ async function lastPicture(before: Turn[]): Promise<Image | undefined> {
   return image.kind === "image" ? { mediaType: image.mediaType, data: image.data } : undefined;
 }
 
+export const modelFor = (ws: Workspace, slot: Slot) =>
+  slot === "lead" || slot === "work" ? ws.roles[slot] : ws.models[writerOf(slot)];
+
 /** 대화 상태와 AI 요청을 맡습니다. 다른 대화로 옮겨도 받던 답은 계속 받습니다. */
 export function useChats(initial: Workspace, access: Access, onUnauthorized: () => void) {
   const [ws, setWs] = useState(initial);
   const [saveFailed, setSaveFailed] = useState(false);
   const aborts = useRef(new Map<string, AbortController>());
+  /** 지금 하는 말이 끝나면 쉬기로 한 대화입니다. */
+  const [pausing, setPausing] = useState<string[]>([]);
+  const pausingNow = useRef(pausing);
+  const setPause = (chatId: string, on: boolean) => {
+    const others = pausingNow.current.filter((id) => id !== chatId);
+    pausingNow.current = on ? [...others, chatId] : others;
+    setPausing(pausingNow.current);
+  };
 
   // 답을 받는 동안에도 1초마다 저장합니다. 변경이 멈추기를 기다리면 긴 답을 받다 닫을 때 질문까지 잃습니다.
   const latest = useRef(ws);
@@ -83,9 +97,10 @@ export function useChats(initial: Workspace, access: Access, onUnauthorized: () 
     slot: Slot,
     text?: string,
   ): Promise<Answer> {
-    const provider = writerOf(slot);
-    const model = ws.models[provider];
-    const effort = effortOf(provider, model, ws.efforts);
+    // 대화가 이어지는 중에 모델을 바꾸면 다음 말부터 씁니다.
+    const model = modelFor(latest.current, slot);
+    const provider = providerOf(model);
+    const effort = effortOf(provider, model, latest.current.efforts);
     const startedAt = Date.now();
     let answer: Answer = { status: "streaming", text: "", model, effort, startedAt };
     const update = (change: Partial<Answer>) => {
@@ -111,11 +126,16 @@ export function useChats(initial: Workspace, access: Access, onUnauthorized: () 
     aborts.current.set(key, abort);
     try {
       const question = questionOf(turn, text);
-      const picture = await lastPicture(before);
+      // 차례로 이어받는 방식은 앞 차례에서 그린 그림도 봅니다.
+      const together = turn.kind === "talk" || turn.kind === "direct";
+      const picture = await lastPicture([...before.slice(-1), ...(together ? [turn] : [])]);
       if (picture) question.images = [...(question.images ?? []), picture];
       const messages = historyFor(before, provider, question);
       const { folder } = turn;
-      const body = new Blob([JSON.stringify({ provider, model, effort, messages, folder })]);
+      const readOnly = slot === "lead";
+      const body = new Blob([
+        JSON.stringify({ provider, model, effort, messages, folder, readOnly }),
+      ]);
       if (body.size > MAX_BODY_BYTES) return update({ status: "error", note: TOO_LONG });
       const res = await fetch("/api/chat", {
         method: "POST",
@@ -180,22 +200,50 @@ export function useChats(initial: Workspace, access: Access, onUnauthorized: () 
     for (const slot of steps.slice(first)) {
       const now = { ...turn, answers };
       const text =
-        turn.kind === "talk"
-          ? talkPrompt(now, writerOf(slot))
-          : slot === "claude"
-            ? checkPrompt(now)
-            : undefined;
+        slot === "lead"
+          ? leadPrompt(now, providerOf(latest.current.roles.work))
+          : slot === "work"
+            ? workPrompt(now)
+            : slot === "claude"
+              ? checkPrompt(now)
+              : undefined;
       const answer = await receive(chatId, before, now, slot, text);
       if (answer.status !== "done") return;
       answers = { ...answers, [slot]: answer };
     }
   }
 
+  /** 멈추기로 할 때까지 두 AI가 번갈아 말합니다. 끝내지 못한 말은 다시 합니다. */
+  async function runTalk(
+    chatId: string,
+    before: Turn[],
+    turn: Turn,
+    said: number,
+    count = TALK_LIMIT,
+  ) {
+    let answers = Object.fromEntries(
+      Object.entries(turn.answers).slice(0, said),
+    ) as Turn["answers"];
+    const kept = answers;
+    setAnswers(chatId, turn.id, () => kept);
+    for (let i = said; i < said + count; i++) {
+      const slot: Slot = `talk${i}`;
+      const now = { ...turn, answers };
+      const answer = await receive(chatId, before, now, slot, talkPrompt(now, writerOf(slot)));
+      if (answer.status !== "done") break;
+      answers = { ...answers, [slot]: answer };
+      if (pausingNow.current.includes(chatId)) break;
+    }
+    setPause(chatId, false);
+  }
+
   /** 답이 모두 끝났을 때 다른 대화를 보고 있으면 확인할 일로 남깁니다. */
   const finish = (chatId: string) =>
     setWs((w) => ({
       ...w,
-      chats: w.chats.map((c) => (c.id === chatId && w.chatId !== chatId ? { ...c, unseen: true } : c)),
+      chats: w.chats.map((c) =>
+        c.id === chatId && w.chatId !== chatId ? { ...c, unseen: true } : c,
+      ),
     }));
 
   /** 새 질문을 대화 끝에 붙이고 답을 받습니다. */
@@ -207,13 +255,16 @@ export function useChats(initial: Workspace, access: Access, onUnauthorized: () 
     const current = ws.chats.find((c) => c.id === ws.chatId);
     const chatId = current?.id ?? newId();
     const before = current?.turns ?? [];
-    const blank = (p: Provider): Answer => ({ status: "streaming", text: "", model: ws.models[p] });
+    const slots: Slot[] = extra.kind === "talk" ? ["talk0"] : (extra.steps?.slice(0, 1) ?? targets);
     const turn: Turn = {
       id: newId(),
       prompt,
       ...extra,
       answers: Object.fromEntries(
-        (extra.steps?.slice(0, 1) ?? targets).map((slot) => [slot, blank(writerOf(slot))]),
+        slots.map((slot): [Slot, Answer] => [
+          slot,
+          { status: "streaming", text: "", model: modelFor(ws, slot) },
+        ]),
       ),
     };
     const updatedAt = Date.now();
@@ -235,9 +286,11 @@ export function useChats(initial: Workspace, access: Access, onUnauthorized: () 
     }));
 
     void (
-      turn.steps
-        ? runSteps(chatId, before, turn, turn.steps[0])
-        : Promise.all(targets.map((p) => receive(chatId, before, turn, p)))
+      turn.kind === "talk"
+        ? runTalk(chatId, before, turn, 0)
+        : turn.steps
+          ? runSteps(chatId, before, turn, turn.steps[0])
+          : Promise.all(targets.map((p) => receive(chatId, before, turn, p)))
     ).then(() => finish(chatId));
   }
 
@@ -245,31 +298,25 @@ export function useChats(initial: Workspace, access: Access, onUnauthorized: () 
     ws,
     setWs,
     saveFailed,
-    send(prompt: string, targets: Provider[], attachments: Attachment[]) {
-      const { mode, rounds } = ws;
-      const folder = ws.projects.find((p) => p.id === ws.projectId)?.folder;
+    send(prompt: string, targets: Provider[], attachments: Attachment[], folder?: string) {
+      const { mode } = ws;
       ask(prompt, targets, {
         ...(attachments.length ? { attachments } : {}),
-        ...(mode === "talk" ? { kind: mode, steps: talkSteps(0, rounds) } : {}),
+        ...(mode === "talk" ? { kind: mode, folder } : {}),
+        ...(mode === "direct" ? { kind: mode, folder, steps: DIRECT_STEPS } : {}),
         ...(mode === "check" ? { kind: mode, steps: CHECK_STEPS } : {}),
         ...(mode === "code" ? { kind: mode, folder } : {}),
       });
     },
-    /** 두 AI의 대화를 이어 갑니다. 끝내지 못한 말이 있으면 그 말부터 다시 합니다. */
-    talkMore(chatId: string, turn: Turn) {
+    /** 두 AI의 대화를 이어 갑니다. */
+    talkMore(chatId: string, turn: Turn, count?: number) {
       const before = ws.chats.find((c) => c.id === chatId)!.turns.slice(0, -1);
       const said = Object.values(turn.answers).filter((a) => a.status === "done").length;
-      const steps = talkSteps(0, said + ws.rounds);
-      setWs((w) => ({
-        ...w,
-        chats: w.chats.map((c) =>
-          c.id === chatId
-            ? { ...c, turns: c.turns.map((t) => (t.id === turn.id ? { ...t, steps } : t)) }
-            : c,
-        ),
-      }));
-      void runSteps(chatId, before, { ...turn, steps }, steps[said]).then(() => finish(chatId));
+      void runTalk(chatId, before, turn, said, count).then(() => finish(chatId));
     },
+    pausing,
+    /** 지금 하는 말까지만 듣고 두 AI의 대화를 쉽니다. */
+    pause: (chatId: string) => setPause(chatId, true),
     /** 한 AI의 답을 다른 AI에게 보내 의견을 묻습니다. */
     forward(turn: Turn, from: Provider) {
       const to = otherProvider(from);

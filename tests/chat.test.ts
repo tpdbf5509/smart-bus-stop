@@ -3,11 +3,12 @@ import {
   historyFor,
   MAX_TEXT_CHARS,
   checkPrompt,
+  leadPrompt,
+  workPrompt,
   parseChatRequest,
   questionOf,
   readEvents,
   talkPrompt,
-  talkSteps,
   writerOf,
   type ChatMessage,
   type Turn,
@@ -64,12 +65,23 @@ describe("단계와 첨부", () => {
   });
 
   it("두 AI가 번갈아 말하고, 앞에서 나온 말을 이름과 함께 받는다", () => {
-    expect(talkSteps(1, 2).map(writerOf)).toEqual(["claude", "chatgpt"]);
+    expect((["talk0", "talk1", "talk12"] as const).map(writerOf)).toEqual(["chatgpt", "claude", "chatgpt"]);
     const t: Turn = { id: "t", prompt: "주제", kind: "talk", answers: {} };
     expect(talkPrompt(t, "chatgpt")).toContain("먼저 말할 차례");
     t.answers.talk0 = { status: "done", text: "나는 찬성", model: "gpt-6.2-sol" };
     expect(talkPrompt(t, "claude")).toContain("ChatGPT: 나는 찬성");
     expect(historyFor([t], "claude", ask("q2"))[1].content).toBe("ChatGPT: 나는 찬성");
+  });
+
+  it("지시를 작업하는 AI에게 넘기고, 작업한 답과 고친 파일을 기억한다", () => {
+    const t: Turn = { id: "t", prompt: "버그 고쳐", kind: "direct", folder: "/work", answers: {} };
+    expect(leadPrompt(t, "claude")).not.toContain("이미지");
+    t.answers.lead = { status: "done", text: "a.js를 고치세요", model: "claude-opus-5-6" };
+    expect(workPrompt(t)).toContain("<instructions>\na.js를 고치세요");
+    expect(historyFor([t], "chatgpt", ask("q2"))[1].content).toBe("a.js를 고치세요");
+    const edit = { path: "a.js", created: false, line: 1, lines: ["+x"] };
+    t.answers.work = { status: "done", text: "고쳤습니다", model: "gpt-6-luna", edits: [edit, edit] };
+    expect(historyFor([t], "claude", ask("q2"))[1].content).toBe("고쳤습니다\n\n[고친 파일: a.js]");
   });
 
   it("만든 글 파일의 내용도 기억한다", () => {

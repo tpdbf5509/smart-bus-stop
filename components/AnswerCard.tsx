@@ -3,7 +3,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { ArrowRightLeft, Copy, RotateCcw } from "lucide-react";
 import { useState } from "react";
-import { writerOf, type Answer, type Slot } from "@/lib/chat";
+import { type Answer, type Slot } from "@/lib/chat";
 import {
   EFFORT_LABEL,
   isKnownModel,
@@ -11,6 +11,7 @@ import {
   otherProvider,
   PROVIDER_NAME,
   PROVIDERS,
+  type Provider,
 } from "@/lib/models";
 import { ProviderIcon } from "./ProviderIcon";
 import { Edits, Files } from "./Results";
@@ -24,6 +25,7 @@ export function AnswerCard({
   step,
   title,
   answer,
+  next,
   onRetry,
   onForward,
 }: {
@@ -34,12 +36,14 @@ export function AnswerCard({
   title?: string;
   /** 없으면 아직 차례가 오지 않은 단계입니다. */
   answer?: Answer;
+  /** 아직 차례가 오지 않았을 때 답할 AI입니다. */
+  next: Provider;
   /** 마지막 질문의 답에만 있습니다. */
   onRetry?: () => void;
   onForward?: () => void;
 }) {
   const [copied, setCopied] = useState("복사");
-  const writer = PROVIDERS.find((p) => answer && isKnownModel(p, answer.model)) ?? writerOf(slot);
+  const writer = PROVIDERS.find((p) => answer && isKnownModel(p, answer.model)) ?? next;
   const name = PROVIDER_NAME[writer];
   const heading = `${step ? `${step}. ` : ""}${title ?? name}`;
 

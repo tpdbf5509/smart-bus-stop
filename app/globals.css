@@ -486,6 +486,10 @@ textarea {
   margin-top: 14px;
 }
 
+.dialog-start {
+  margin-right: auto;
+}
+
 .finder .note {
   margin-bottom: 12px;
 }

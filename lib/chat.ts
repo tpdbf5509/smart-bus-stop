@@ -27,6 +27,8 @@ export type ChatRequest = {
   effort: Effort;
   /** 코드 수정을 맡긴 내 컴퓨터의 폴더입니다. */
   folder?: string;
+  /** 읽기만 하고 고치거나 만들지 못하게 합니다. */
+  readOnly?: boolean;
 };
 
 /** 서버가 한 줄에 하나씩 보내는 이벤트입니다. cost는 달러 추정치입니다. */
@@ -60,19 +62,20 @@ export type Answer = {
 
 /**
  * 답이 놓이는 자리입니다. talk0부터는 두 AI가 번갈아 한 말이고 짝수가 ChatGPT입니다.
+ * lead와 work는 지시한 답과 작업한 답이고, 누가 썼는지는 고른 모델이 정합니다.
  * merged는 예전 협업에서 ChatGPT가 쓴 최종안입니다.
  */
-export type Slot = Provider | "merged" | `talk${number}`;
+export type Slot = Provider | "merged" | "lead" | "work" | `talk${number}`;
 
 export const CHECK_STEPS: Slot[] = ["chatgpt", "claude"];
+export const DIRECT_STEPS: Slot[] = ["lead", "work"];
 
-export const talkSteps = (from: number, count: number): Slot[] =>
-  Array.from({ length: count }, (_, i): Slot => `talk${from + i}`);
+/** 두 AI의 대화는 이만큼 말하면 스스로 쉽니다. 자리를 비운 사이 한도를 다 쓰지 않게 합니다. */
+export const TALK_LIMIT = 20;
 
 export function writerOf(slot: Slot): Provider {
   if (slot === "chatgpt" || slot === "claude") return slot;
-  if (slot === "merged") return "chatgpt";
-  return Number(slot.slice(4)) % 2 === 0 ? "chatgpt" : "claude";
+  return slot.startsWith("talk") && Number(slot.slice(4)) % 2 === 1 ? "claude" : "chatgpt";
 }
 
 export type Attachment =
@@ -83,18 +86,20 @@ export type Turn = {
   /** 화면에 보이는 질문입니다. */
   prompt: string;
   /**
-   * talk는 두 AI의 대화, check는 초안과 검토, code는 코드 수정,
+   * talk는 두 AI의 대화, direct는 지시와 작업, check는 초안과 검토, code는 코드 수정,
    * review는 한 AI의 답을 다른 AI에게 보낸 질문입니다. collaborate는 예전 방식의 협업입니다.
    */
-  kind?: "talk" | "check" | "code" | "review" | "collaborate";
-  /** talk와 check가 차례로 밟을 단계입니다. */
+  kind?: "talk" | "direct" | "check" | "code" | "review" | "collaborate";
+  /** direct와 check가 차례로 밟을 단계입니다. */
   steps?: Slot[];
-  /** code에서 고치는 폴더입니다. */
+  /** 코드를 고칠 폴더입니다. */
   folder?: string;
   /** 화면의 질문과 다른 글을 보낼 때만 있습니다. */
   sent?: string;
   attachments?: Attachment[];
-  answers: Partial<Record<Provider | "merged", Answer>> & { [talk: `talk${number}`]: Answer };
+  answers: Partial<Record<Provider | "merged" | "lead" | "work", Answer>> & {
+    [talk: `talk${number}`]: Answer;
+  };
 };
 
 export const MAX_TEXT_CHARS = 400_000;
@@ -118,13 +123,6 @@ export function questionOf(turn: Turn, text = turn.sent ?? turn.prompt): ChatMes
   };
 }
 
-/** 두 AI의 대화를 이름과 함께 한 글로 잇습니다. */
-const talkText = (turn: Turn) =>
-  Object.entries(turn.answers)
-    .filter(([, a]) => usable(a))
-    .map(([slot, a]) => `${PROVIDER_NAME[writerOf(slot as Slot)]}: ${a.text}`)
-    .join("\n\n");
-
 const decode = (data: string) =>
   new TextDecoder().decode(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)));
 
@@ -135,10 +133,23 @@ const filesText = (files: OutputFile[] = []) =>
     .map((f) => `\n\n[만든 파일: ${f.name}]\n${decode(f.data)}`)
     .join("");
 
+/** 다른 AI나 다음 질문이 이어받을 수 있도록 답에 만든 파일과 고친 파일을 붙입니다. */
+const resultOf = ({ text, files, edits }: Answer) =>
+  text +
+  filesText(files) +
+  (edits ? `\n\n[고친 파일: ${[...new Set(edits.map((e) => e.path))].join(", ")}]` : "");
+
+/** 두 AI의 대화를 이름과 함께 한 글로 잇습니다. */
+const talkText = (turn: Turn) =>
+  Object.entries(turn.answers)
+    .filter(([, a]) => usable(a))
+    .map(([slot, a]) => `${PROVIDER_NAME[writerOf(slot as Slot)]}: ${resultOf(a)}`)
+    .join("\n\n");
+
 /** 이 질문에서 provider가 기억할 답입니다. */
 function memoryOf(turn: Turn, provider: Provider): string {
   if (turn.kind === "talk") return talkText(turn);
-  const { merged, chatgpt, claude } = turn.answers;
+  const { merged, chatgpt, claude, lead, work } = turn.answers;
   const own =
     turn.kind === "check"
       ? usable(claude)
@@ -146,9 +157,13 @@ function memoryOf(turn: Turn, provider: Provider): string {
         : chatgpt
       : turn.kind === "collaborate"
         ? chatgpt
-        : turn.answers[provider];
+        : turn.kind === "direct"
+          ? usable(work)
+            ? work
+            : lead
+          : turn.answers[provider];
   const answer = usable(merged) ? merged : own;
-  return answer && usable(answer) ? answer.text + filesText(answer.files) : "";
+  return answer && usable(answer) ? resultOf(answer) : "";
 }
 
 /** 한 AI에게 보낼 대화 기록을 만듭니다. 비교에서는 각 AI가 자기 답만 기억합니다. */
@@ -176,7 +191,38 @@ export function talkPrompt(turn: Turn, speaker: Provider): string {
     said
       ? `<conversation>\n${said}\n</conversation>\n\n${other}의 마지막 말에 이어서 말하세요. 동의하는 점과 다르게 보는 점을 분명히 하고, 새로운 생각을 더하거나 되물어 대화를 앞으로 나아가게 하세요. 이미 나온 말은 되풀이하지 마세요.`
       : `당신이 먼저 말할 차례입니다. 생각을 밝히고 ${other}의 의견을 물어보세요.`,
+    turn.folder
+      ? `같은 작업 폴더를 ${other}와 함께 씁니다. 사용자가 바란 일만 하고, ${other}가 고친 파일은 다시 읽어 확인하세요. 더 할 일이 없으면 고치지 말고 의견만 말하세요.`
+      : "",
     "대화하듯 짧게 말하세요. 앞에 이름을 붙이지 말고 할 말만 쓰세요. 사용자가 쓴 언어로 말하세요.",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+/** 지시하는 AI에게 보내는 글입니다. */
+export function leadPrompt(turn: Turn, worker: Provider): string {
+  return [
+    `당신은 일을 지시하는 역할입니다. 아래 부탁을 직접 하지 말고, 작업할 다른 AI에게 줄 지시를 쓰세요. 작업하는 AI는 ${[
+      turn.folder ? "작업 폴더의 코드를 읽고 고치기" : "파일 만들기",
+      worker === "chatgpt" ? "이미지 만들기" : "",
+    ]
+      .filter(Boolean)
+      .join(", ")}를 할 수 있고, 명령은 실행할 수 없습니다.`,
+    turn.folder ? "먼저 관련 파일을 읽고, 어느 파일의 무엇을 바꿀지 구체적으로 적으세요." : "",
+    "목표, 할 일의 순서, 지킬 점, 끝났다고 볼 기준을 짧고 분명하게 쓰세요. 사용자가 쓴 언어로 쓰세요.",
+    `<request>\n${turn.prompt}\n</request>`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+/** 지시를 받아 실제로 작업하는 AI에게 보내는 글입니다. */
+export function workPrompt(turn: Turn): string {
+  return [
+    "아래 부탁을 지시에 따라 직접 해 주세요. 지시가 부탁과 다르면 부탁을 따르고, 끝나면 한 일을 짧게 알려 주세요.",
+    `<request>\n${turn.prompt}\n</request>`,
+    `<instructions>\n${turn.answers.lead?.text ?? ""}\n</instructions>`,
   ].join("\n\n");
 }
 
@@ -215,13 +261,14 @@ export function parseChatRequest(
 ): { ok: true; value: ChatRequest } | { ok: false; message: string } {
   const bad = { ok: false as const, message: "요청 형식이 올바르지 않습니다." };
   if (typeof body !== "object" || body === null) return bad;
-  const { provider, model, effort, messages, folder } = body as Record<string, unknown>;
+  const { provider, model, effort, messages, folder, readOnly } = body as Record<string, unknown>;
   if (!PROVIDERS.includes(provider as Provider)) return bad;
   if (typeof model !== "string" || !isKnownModel(provider as Provider, model)) {
     return { ok: false, message: "지원하지 않는 모델입니다." };
   }
   if (!isEffort(effort)) return bad;
   if (folder !== undefined && (typeof folder !== "string" || !folder)) return bad;
+  if (readOnly !== undefined && typeof readOnly !== "boolean") return bad;
   if (!Array.isArray(messages) || messages.length === 0) return bad;
 
   const clean: ChatMessage[] = [];
@@ -240,7 +287,10 @@ export function parseChatRequest(
   }
   if (clean.at(-1)?.role !== "user") return bad;
   if (total > MAX_TEXT_CHARS) return { ok: false, message: TOO_LONG };
-  return { ok: true, value: { provider: provider as Provider, model, effort, messages: clean, folder } };
+  return {
+    ok: true,
+    value: { provider: provider as Provider, model, effort, messages: clean, folder, readOnly },
+  };
 }
 
 /** 줄 단위 JSON 스트림을 이벤트로 읽습니다. */

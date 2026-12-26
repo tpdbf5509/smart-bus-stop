@@ -79,6 +79,10 @@ it("모델이 바뀐 자리와 지금 바꾼 모델을 찾는다", () => {
 });
 
 it("예전 협업 방식은 검토로 연다", () => {
-  const old = { ...emptyWorkspace(), mode: "collaborate", rounds: undefined, limits: undefined };
-  expect(restore(old as unknown as Workspace)).toMatchObject({ mode: "check", rounds: 4, limits: {} });
+  const old = { ...emptyWorkspace(), mode: "collaborate", roles: undefined, limits: undefined };
+  expect(restore(old as unknown as Workspace)).toMatchObject({
+    mode: "check",
+    roles: { lead: "claude-opus-5-6" },
+    limits: {},
+  });
 });

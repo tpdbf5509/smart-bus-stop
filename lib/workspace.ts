@@ -1,7 +1,7 @@
 import { writerOf, type Limit, type Slot, type Turn } from "./chat";
 import { isKnownModel, MODELS, PROVIDERS, type Efforts, type Provider } from "./models";
 
-export type Mode = "talk" | "compare" | "check" | "code";
+export type Mode = "compare" | "talk" | "direct" | "check" | "code";
 export type Project = {
   id: string;
   name: string;
@@ -18,6 +18,8 @@ export type Chat = {
   turns: Turn[];
 };
 
+export type Roles = { lead: string; work: string };
+
 export type Workspace = {
   projects: Project[];
   chats: Chat[];
@@ -30,8 +32,8 @@ export type Workspace = {
   /** 한 달 예산과 이번 달 추정 요금입니다. 단위는 달러입니다. */
   budget: Record<Provider, number>;
   usage: Usage;
-  /** 두 AI의 대화에서 한 번에 오갈 말의 수입니다. */
-  rounds: number;
+  /** 지시 방식에서 지시할 모델과 작업할 모델입니다. */
+  roles: Roles;
   /** 마지막으로 확인한 구독 한도입니다. */
   limits: Partial<Record<Provider, Limit[]>>;
 };
@@ -58,8 +60,8 @@ export function emptyWorkspace(): Workspace {
     chats: [],
     projectId: project.id,
     chatId: null,
-    mode: "talk",
-    rounds: 4,
+    mode: "compare",
+    roles: { lead: MODELS.claude[0].id, work: MODELS.chatgpt[0].id },
     limits: {},
     models: { chatgpt: MODELS.chatgpt[0].id, claude: MODELS.claude[0].id },
     efforts: {},
@@ -75,8 +77,8 @@ export function restore(saved: Workspace): Workspace {
   return {
     ...saved,
     // 예전 이름인 collaborate는 검토로 옮깁니다.
-    mode: ["talk", "compare", "check", "code"].includes(saved.mode) ? saved.mode : "check",
-    rounds: saved.rounds ?? 4,
+    mode: ["compare", "talk", "direct", "check", "code"].includes(saved.mode) ? saved.mode : "check",
+    roles: saved.roles ?? emptyWorkspace().roles,
     limits: saved.limits ?? {},
     efforts: saved.efforts ?? {},
     models,
@@ -128,7 +130,7 @@ export type Job = {
 /** 상단의 작업 목록입니다. */
 export function jobsIn(ws: Workspace): Job[] {
   return ws.chats.flatMap((chat): Job[] => {
-    for (const { kind, answers } of chat.turns) {
+    for (const { kind, folder, answers } of chat.turns) {
       const slot = Object.keys(answers).find((s) => answers[s as Slot]?.status === "streaming");
       if (!slot) continue;
       const reviewing = kind === "review" || (kind === "check" && slot === "claude");
@@ -136,7 +138,7 @@ export function jobsIn(ws: Workspace): Job[] {
         ? "다른 AI 검토 중"
         : kind === "talk"
           ? "두 AI 대화 중"
-          : kind === "code"
+          : folder && slot !== "lead"
             ? "코드 수정 중"
             : "응답 중";
       return [{ chat, state }];
@@ -158,6 +160,8 @@ export function modelChanges(turns: Turn[], models: Record<Provider, string>) {
   const used: Partial<Record<Provider, string>> = {};
   const at: Record<string, ModelChange> = {};
   for (const turn of turns) {
+    // 지시 방식은 모델을 따로 고르므로 견주지 않습니다.
+    if (turn.kind === "direct") continue;
     for (const [slot, { model: to }] of Object.entries(turn.answers)) {
       const provider = writerOf(slot as Slot);
       const from = used[provider];
